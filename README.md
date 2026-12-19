@@ -56,9 +56,9 @@ The per-device sensors are attached to **the device created by the Tuya integrat
 | Connection | `connectivity` binary sensor; attributes `sources`, `available_entities`, `unavailable_since` |
 | Connection problem | `problem` binary sensor; attribute `diagnosis` |
 | Connection diagnosis | enum sensor; attributes `battery_powered`, `last_report`, `configured_ip`, `broadcast_ip`, `configured_version`, `broadcast_version`, `version_mismatch`, `sources` |
-| Last contact | timestamp (integration connected or broadcast seen); kept across restarts |
+| Last contact | timestamp (integration connected or broadcast seen); kept across restarts. While connected it moves at most once per *last contact update interval* (default: 15 min) to keep the recorder small; it moves right away when the connection drops or comes back |
 | IP | broadcast IP, falling back to the configured IP; only created once the device has a known IP |
-| Last broadcast | timestamp; disabled by default because it changes every ~5 s |
+| Last broadcast | timestamp; disabled by default because it changes every ~5 s and would fill the recorder |
 
 There are also two summary sensors on the "Tuya Health" device:
 
@@ -78,6 +78,7 @@ There are also two summary sensors on the "Tuya Health" device:
 - **Integrations to monitor:** defaults to every supported integration that is installed.
 - **Grace period:** minutes a device may be unavailable before it is flagged.
 - **Broadcast timeout:** minutes without a broadcast before a device is considered gone from the LAN.
+- **Last contact update interval:** how often *Last contact* may move while a device is connected.
 - **Battery timeout:** hours a battery device may stay silent before it is `stale`.
 - **Treat as battery powered:** devices to handle as battery devices, besides the auto-detected ones.
 - **Ignored devices:** devices you don't want to monitor at all.

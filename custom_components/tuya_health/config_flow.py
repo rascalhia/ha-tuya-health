@@ -14,11 +14,13 @@ from .const import (
     CONF_BATTERY_DEVICES,
     CONF_BATTERY_TIMEOUT,
     CONF_BROADCAST_TIMEOUT,
+    CONF_CONTACT_INTERVAL,
     CONF_EXCLUDED,
     CONF_GRACE_PERIOD,
     CONF_PROVIDERS,
     DEFAULT_BATTERY_TIMEOUT,
     DEFAULT_BROADCAST_TIMEOUT,
+    DEFAULT_CONTACT_INTERVAL,
     DEFAULT_GRACE_PERIOD,
     DOMAIN,
     PROVIDERS,
@@ -97,6 +99,12 @@ class TuyaHealthOptionsFlow(config_entries.OptionsFlow):
                 vol.Required(
                     CONF_BROADCAST_TIMEOUT,
                     default=opts.get(CONF_BROADCAST_TIMEOUT, DEFAULT_BROADCAST_TIMEOUT),
+                ): selector.NumberSelector(
+                    selector.NumberSelectorConfig(min=1, max=120, unit_of_measurement="min", mode="box")
+                ),
+                vol.Required(
+                    CONF_CONTACT_INTERVAL,
+                    default=opts.get(CONF_CONTACT_INTERVAL, DEFAULT_CONTACT_INTERVAL),
                 ): selector.NumberSelector(
                     selector.NumberSelectorConfig(min=1, max=120, unit_of_measurement="min", mode="box")
                 ),

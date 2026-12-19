@@ -21,11 +21,13 @@
           "broadcast_timeout": "Tempo sem broadcast para considerar que sumiu da rede",
           "excluded_devices": "Aparelhos ignorados (ex.: os que dormem a bateria)",
           "battery_timeout": "Prazo sem sinal para aparelhos a bateria",
-          "battery_devices": "Tratar como a bateria (além dos detectados)"
+          "battery_devices": "Tratar como a bateria (além dos detectados)",
+          "contact_interval": "Intervalo de atualização do último contato"
         },
         "data_description": {
           "battery_timeout": "Aparelhos a bateria dormem e não anunciam na rede. Só viram problema se passarem esse tempo sem reportar nada.",
-          "battery_devices": "Detectados automaticamente quando têm uma entidade de bateria. Use para os que não têm."
+          "battery_devices": "Detectados automaticamente quando têm uma entidade de bateria. Use para os que não têm.",
+          "contact_interval": "Enquanto o aparelho está conectado, o \"Último contato\" só muda a cada esse intervalo, para não encher o histórico. Na queda e na volta da conexão ele muda na hora."
         }
       }
     }

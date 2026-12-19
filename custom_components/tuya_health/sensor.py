@@ -49,6 +49,8 @@ async def async_setup_entry(
 
 
 class Diagnosis(TuyaHealthEntity, SensorEntity):
+    # Changes on every report of the device: keep it out of the recorder
+    _unrecorded_attributes = frozenset({"last_report"})
     _attr_device_class = SensorDeviceClass.ENUM
     _attr_options = DIAGNOSES
     _attr_entity_category = EntityCategory.DIAGNOSTIC

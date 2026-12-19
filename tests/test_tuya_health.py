@@ -308,3 +308,47 @@ async def test_battery_state_enum_and_ip_sensor(hass, no_udp):
     await _refresh(hass, coord)
     ids = {e.unique_id for e in er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)}
     assert "bfsacada_ip" in ids
+
+
+async def test_last_contact_is_throttled(hass, no_udp):
+    """Connected devices don't rewrite 'last contact' every refresh."""
+    lt = MockConfigEntry(domain="localtuya", data={"devices": {
+        "bfp": {"device_id": "bfp", "friendly_name": "Plug", "host": "10.10.0.5"}}})
+    lt.add_to_hass(hass)
+    _add_device(hass, lt, "localtuya", "local_bfp", "switch.plug", "Plug")
+    hass.states.async_set("switch.plug", "on")
+
+    clock = [1_000_000.0]
+    with patch("custom_components.tuya_health.coordinator.time.time", lambda: clock[0]):
+        entry, coord = await _setup(hass, {"grace_period": 0, "contact_interval": 15})
+        coord.started_at = clock[0] - 3600
+        first = coord.data["bfp"].last_contact
+
+        clock[0] += 5 * 60  # 5 min later, still connected: unchanged
+        await _refresh(hass, coord)
+        assert coord.data["bfp"].last_contact == first
+
+        clock[0] += 11 * 60  # 16 min after the first value: moves
+        await _refresh(hass, coord)
+        moved = coord.data["bfp"].last_contact
+        assert moved.timestamp() == clock[0]
+
+        clock[0] += 60  # connected, 1 min later: unchanged
+        await _refresh(hass, coord)
+        assert coord.data["bfp"].last_contact == moved
+        seen_at = clock[0]
+
+        clock[0] += 30  # drops: shows exactly the last time it was seen
+        hass.states.async_set("switch.plug", STATE_UNAVAILABLE)
+        await _refresh(hass, coord)
+        assert coord.data["bfp"].last_contact.timestamp() == seen_at
+
+        clock[0] += 120  # comes back: moves right away
+        hass.states.async_set("switch.plug", "on")
+        await _refresh(hass, coord)
+        assert coord.data["bfp"].last_contact.timestamp() == clock[0]
+
+    st, _ = _state(hass, entry, "bfp_diagnosis")
+    from homeassistant.helpers.entity import entity_sources  # noqa: F401
+    ent = hass.data["entity_components"]["sensor"].get_entity(st.entity_id)
+    assert "last_report" in ent._unrecorded_attributes

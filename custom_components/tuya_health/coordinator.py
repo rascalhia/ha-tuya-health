@@ -18,11 +18,13 @@ from .const import (
     CONF_BATTERY_DEVICES,
     CONF_BATTERY_TIMEOUT,
     CONF_BROADCAST_TIMEOUT,
+    CONF_CONTACT_INTERVAL,
     CONF_EXCLUDED,
     CONF_GRACE_PERIOD,
     CONF_PROVIDERS,
     DEFAULT_BATTERY_TIMEOUT,
     DEFAULT_BROADCAST_TIMEOUT,
+    DEFAULT_CONTACT_INTERVAL,
     DEFAULT_GRACE_PERIOD,
     DIAG_CLOUD_UNREACHABLE,
     DIAG_IP_CHANGED,
@@ -100,7 +102,11 @@ class TuyaHealthCoordinator(DataUpdateCoordinator[dict[str, TuyaDeviceHealth]]):
         self.entry = entry
         self.listener = BroadcastListener(self._on_broadcast)
         self._broadcasts: dict[str, Broadcast] = {}
+        # Real last contact (updated every refresh while connected)...
         self._last_contact: dict[str, float] = {}
+        # ...and the value shown by the sensor, throttled to spare the recorder
+        self._published_contact: dict[str, float] = {}
+        self._prev_connected: dict[str, bool | None] = {}
         self._unavailable_since: dict[str, float] = {}
         self._store: Store = Store(hass, STORAGE_VERSION, STORAGE_KEY)
         self._unsub_state = None
@@ -140,6 +146,27 @@ class TuyaHealthCoordinator(DataUpdateCoordinator[dict[str, TuyaDeviceHealth]]):
     @property
     def excluded(self) -> set[str]:
         return set(self.entry.options.get(CONF_EXCLUDED, []))
+
+    @property
+    def contact_interval(self) -> float:
+        return float(self.entry.options.get(CONF_CONTACT_INTERVAL, DEFAULT_CONTACT_INTERVAL))
+
+    def _publish_contact(self, dev_id: str, connected: bool | None) -> float | None:
+        """Throttle "last contact" so it doesn't write to the recorder every 30 s.
+
+        The value moves immediately when the connection is lost or comes back
+        (so it shows exactly when the device was last seen) and, otherwise, at
+        most once per contact interval.
+        """
+        real = self._last_contact.get(dev_id)
+        shown = self._published_contact.get(dev_id)
+        changed = self._prev_connected.get(dev_id, connected) != connected
+        self._prev_connected[dev_id] = connected
+        if real is not None and (
+            shown is None or changed or real - shown >= self.contact_interval * 60
+        ):
+            self._published_contact[dev_id] = real
+        return self._published_contact.get(dev_id)
 
     @property
     def forced_battery(self) -> set[str]:
@@ -237,7 +264,7 @@ class TuyaHealthCoordinator(DataUpdateCoordinator[dict[str, TuyaDeviceHealth]]):
                 broadcast_ip=bc.ip if bc else None,
                 broadcast_version=bc.version if bc else None,
                 last_broadcast=_ts(bc.received_at) if bc else None,
-                last_contact=_ts(self._last_contact.get(dev_id)),
+                last_contact=_ts(self._publish_contact(dev_id, connected)),
                 last_report=_ts(last_report),
                 unavailable_since=_ts(self._unavailable_since.get(dev_id)),
             )

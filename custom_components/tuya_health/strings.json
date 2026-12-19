@@ -21,11 +21,13 @@
           "broadcast_timeout": "Time without broadcast before a device is considered gone from the LAN",
           "excluded_devices": "Ignored devices (e.g. battery devices that sleep)",
           "battery_timeout": "Silence allowed for battery devices",
-          "battery_devices": "Treat as battery powered (besides auto-detected)"
+          "battery_devices": "Treat as battery powered (besides auto-detected)",
+          "contact_interval": "Last contact update interval"
         },
         "data_description": {
           "battery_timeout": "Battery devices sleep and don't broadcast. They only become a problem after this long without reporting anything.",
-          "battery_devices": "Auto-detected when they have a battery entity. Use this for the ones that don't."
+          "battery_devices": "Auto-detected when they have a battery entity. Use this for the ones that don't.",
+          "contact_interval": "While a device is connected, \"Last contact\" only moves this often, to keep the history small. It moves right away when the connection drops or comes back."
         }
       }
     }
