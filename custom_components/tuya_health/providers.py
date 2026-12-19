@@ -80,13 +80,39 @@ def _entries(hass: HomeAssistant, domain: str) -> list[ConfigEntry]:
     return [e for e in hass.config_entries.async_entries(domain) if e.disabled_by is None]
 
 
-def _has_battery(ent_reg: er.EntityRegistry, entity_ids: list[str]) -> bool:
-    """A device is battery powered if one of its entities is a battery sensor."""
-    for entity_id in entity_ids:
-        entry = ent_reg.async_get(entity_id)
-        if entry and (entry.device_class or entry.original_device_class) == "battery":
+def _is_battery_entity(entry: er.RegistryEntry) -> bool:
+    """Battery level (%), battery state (low/middle/high) or battery voltage."""
+    if (entry.device_class or entry.original_device_class) == "battery":
+        return True
+    # The official Tuya integration exposes "battery_state" as an enum sensor
+    # without the battery device class; LocalTuya entities have no device class
+    # unless the user set one. Fall back to the keys and ids.
+    for value in (entry.translation_key, entry.unique_id, entry.entity_id):
+        text = (value or "").lower()
+        if "battery" in text or "bateria" in text:
             return True
     return False
+
+
+def _has_battery(
+    ent_reg: er.EntityRegistry,
+    platform: str,
+    device_id: str | None = None,
+    entity_ids: list[str] | None = None,
+) -> bool:
+    """A device is battery powered if one of its entities is about the battery.
+
+    Disabled entities count too: a disabled battery sensor still tells us
+    how the device is powered.
+    """
+    if device_id:
+        entries = [
+            e for e in er.async_entries_for_device(ent_reg, device_id, include_disabled_entities=True)
+            if e.platform == platform
+        ]
+    else:
+        entries = [e for e in (ent_reg.async_get(i) for i in entity_ids or []) if e]
+    return any(_is_battery_entity(e) for e in entries)
 
 
 def _version(value: Any) -> str | None:
@@ -147,7 +173,12 @@ def _discover_localtuya(hass: HomeAssistant) -> list[DiscoveredDevice]:
                     configured_version=_version(conf.get("protocol_version")),
                     ha_device_id=device.id if device else None,
                     entity_ids=entity_ids,
-                    battery=_has_battery(ent_reg, entity_ids),
+                    battery=_has_battery(
+                        ent_reg,
+                        PROVIDER_LOCALTUYA,
+                        device_id=device.id if device else None,
+                        entity_ids=entity_ids,
+                    ),
                 )
             )
     return found
@@ -182,7 +213,12 @@ def _discover_tuya_local(hass: HomeAssistant) -> list[DiscoveredDevice]:
                 configured_version=_version(data.get("protocol_version")),
                 ha_device_id=device.id if device else None,
                 entity_ids=entity_ids,
-                battery=_has_battery(ent_reg, entity_ids),
+                battery=_has_battery(
+                    ent_reg,
+                    PROVIDER_TUYA_LOCAL,
+                    device_id=device.id if device else None,
+                    entity_ids=entity_ids,
+                ),
             )
         )
     return found
@@ -208,7 +244,7 @@ def _discover_by_identifier(hass: HomeAssistant, domain: str) -> list[Discovered
                     name=device.name_by_user or device.name or dev_id,
                     ha_device_id=device.id,
                     entity_ids=entity_ids,
-                    battery=_has_battery(ent_reg, entity_ids),
+                    battery=_has_battery(ent_reg, domain, device_id=device.id),
                 )
             )
     return found

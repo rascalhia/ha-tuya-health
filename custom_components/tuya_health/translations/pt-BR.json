@@ -33,10 +33,40 @@
   "entity": {
     "binary_sensor": {
       "connection": {
-        "name": "Conexão"
+        "name": "Conexão",
+        "state_attributes": {
+          "sources": {
+            "name": "Integrações de origem"
+          },
+          "available_entities": {
+            "name": "Entidades disponíveis"
+          },
+          "total_entities": {
+            "name": "Total de entidades"
+          },
+          "unavailable_since": {
+            "name": "Indisponível desde"
+          }
+        }
       },
       "problem": {
-        "name": "Problema de conexão"
+        "name": "Problema de conexão",
+        "state_attributes": {
+          "diagnosis": {
+            "name": "Diagnóstico",
+            "state": {
+              "ok": "OK",
+              "starting": "Iniciando",
+              "offline": "Offline",
+              "ip_changed": "IP mudou",
+              "key_or_protocol": "Local key ou protocolo",
+              "cloud_unreachable": "Nuvem inacessível",
+              "no_entities": "Sem entidades",
+              "sleeping": "Dormindo",
+              "stale": "Sem sinal"
+            }
+          }
+        }
       }
     },
     "sensor": {
@@ -52,6 +82,35 @@
           "no_entities": "Sem entidades",
           "sleeping": "Dormindo",
           "stale": "Sem sinal"
+        },
+        "state_attributes": {
+          "tuya_device_id": {
+            "name": "ID do aparelho Tuya"
+          },
+          "sources": {
+            "name": "Integrações de origem"
+          },
+          "battery_powered": {
+            "name": "A bateria"
+          },
+          "last_report": {
+            "name": "Último reporte"
+          },
+          "configured_ip": {
+            "name": "IP cadastrado"
+          },
+          "broadcast_ip": {
+            "name": "IP do broadcast"
+          },
+          "configured_version": {
+            "name": "Versão cadastrada"
+          },
+          "broadcast_version": {
+            "name": "Versão do broadcast"
+          },
+          "version_mismatch": {
+            "name": "Versão divergente"
+          }
         }
       },
       "last_contact": {
@@ -65,11 +124,42 @@
       },
       "devices_with_problems": {
         "name": "Aparelhos com problema",
-        "unit_of_measurement": "aparelhos"
+        "unit_of_measurement": "aparelhos",
+        "state_attributes": {
+          "devices": {
+            "name": "Aparelhos"
+          },
+          "details": {
+            "name": "Detalhes"
+          },
+          "udp_ports_ok": {
+            "name": "Portas UDP escutando"
+          },
+          "udp_ports_failed": {
+            "name": "Portas UDP com falha"
+          }
+        }
       },
       "monitored_devices": {
         "name": "Aparelhos monitorados",
-        "unit_of_measurement": "aparelhos"
+        "unit_of_measurement": "aparelhos",
+        "state_attributes": {
+          "connected": {
+            "name": "Conectados"
+          },
+          "broadcasting": {
+            "name": "Anunciando na rede"
+          },
+          "battery_powered": {
+            "name": "A bateria"
+          },
+          "by_source": {
+            "name": "Por integração"
+          },
+          "providers": {
+            "name": "Integrações monitoradas"
+          }
+        }
       }
     }
   }

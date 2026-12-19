@@ -20,24 +20,29 @@ async def async_setup_entry(
 ) -> None:
     coordinator: TuyaHealthCoordinator = hass.data[DOMAIN][entry.entry_id]
     known: set[str] = set()
+    known_ip: set[str] = set()
 
     async_add_entities([ProblemSummary(coordinator), DeviceCount(coordinator)])
 
     @callback
     def _add_new() -> None:
-        new = [d for d in coordinator.data if d not in known]
-        if not new:
-            return
-        known.update(new)
         entities = []
-        for dev_id in new:
-            entities += [
-                Diagnosis(coordinator, dev_id),
-                LastContact(coordinator, dev_id),
-                LastBroadcast(coordinator, dev_id),
-                IpAddress(coordinator, dev_id),
-            ]
-        async_add_entities(entities)
+        for dev_id, dev in coordinator.data.items():
+            if dev_id not in known:
+                known.add(dev_id)
+                entities += [
+                    Diagnosis(coordinator, dev_id),
+                    LastContact(coordinator, dev_id),
+                    LastBroadcast(coordinator, dev_id),
+                ]
+            # Only devices with a known IP get an IP sensor. Cloud devices that
+            # never broadcast (most battery devices) would just show "unknown".
+            # A device that starts broadcasting later gets its sensor then.
+            if dev_id not in known_ip and (dev.configured_ip or dev.broadcast_ip):
+                known_ip.add(dev_id)
+                entities.append(IpAddress(coordinator, dev_id))
+        if entities:
+            async_add_entities(entities)
 
     _add_new()
     entry.async_on_unload(coordinator.async_add_listener(_add_new))

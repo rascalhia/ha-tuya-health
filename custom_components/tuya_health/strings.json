@@ -33,10 +33,40 @@
   "entity": {
     "binary_sensor": {
       "connection": {
-        "name": "Connection"
+        "name": "Connection",
+        "state_attributes": {
+          "sources": {
+            "name": "Sources"
+          },
+          "available_entities": {
+            "name": "Available entities"
+          },
+          "total_entities": {
+            "name": "Total entities"
+          },
+          "unavailable_since": {
+            "name": "Unavailable since"
+          }
+        }
       },
       "problem": {
-        "name": "Connection problem"
+        "name": "Connection problem",
+        "state_attributes": {
+          "diagnosis": {
+            "name": "Diagnosis",
+            "state": {
+              "ok": "OK",
+              "starting": "Starting",
+              "offline": "Offline",
+              "ip_changed": "IP changed",
+              "key_or_protocol": "Local key or protocol",
+              "cloud_unreachable": "Cloud unreachable",
+              "no_entities": "No entities",
+              "sleeping": "Sleeping",
+              "stale": "Stale"
+            }
+          }
+        }
       }
     },
     "sensor": {
@@ -52,6 +82,35 @@
           "no_entities": "No entities",
           "sleeping": "Sleeping",
           "stale": "Stale"
+        },
+        "state_attributes": {
+          "tuya_device_id": {
+            "name": "Tuya device ID"
+          },
+          "sources": {
+            "name": "Sources"
+          },
+          "battery_powered": {
+            "name": "Battery powered"
+          },
+          "last_report": {
+            "name": "Last report"
+          },
+          "configured_ip": {
+            "name": "Configured IP"
+          },
+          "broadcast_ip": {
+            "name": "Broadcast IP"
+          },
+          "configured_version": {
+            "name": "Configured version"
+          },
+          "broadcast_version": {
+            "name": "Broadcast version"
+          },
+          "version_mismatch": {
+            "name": "Version mismatch"
+          }
         }
       },
       "last_contact": {
@@ -65,11 +124,42 @@
       },
       "devices_with_problems": {
         "name": "Devices with problems",
-        "unit_of_measurement": "devices"
+        "unit_of_measurement": "devices",
+        "state_attributes": {
+          "devices": {
+            "name": "Devices"
+          },
+          "details": {
+            "name": "Details"
+          },
+          "udp_ports_ok": {
+            "name": "UDP ports listening"
+          },
+          "udp_ports_failed": {
+            "name": "UDP ports failed"
+          }
+        }
       },
       "monitored_devices": {
         "name": "Monitored devices",
-        "unit_of_measurement": "devices"
+        "unit_of_measurement": "devices",
+        "state_attributes": {
+          "connected": {
+            "name": "Connected"
+          },
+          "broadcasting": {
+            "name": "Broadcasting"
+          },
+          "battery_powered": {
+            "name": "Battery powered"
+          },
+          "by_source": {
+            "name": "By source"
+          },
+          "providers": {
+            "name": "Monitored integrations"
+          }
+        }
       }
     }
   }

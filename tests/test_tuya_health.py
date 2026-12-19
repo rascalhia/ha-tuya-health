@@ -279,3 +279,32 @@ async def test_battery_devices(hass, no_udp):
     st = _state(hass, entry, f"{entry.entry_id}_devices_with_problems")[0]
     assert st.state == "2"
     assert st.attributes["unit_of_measurement"] == "devices"  # translated unit
+
+
+async def test_battery_state_enum_and_ip_sensor(hass, no_udp):
+    """Official Tuya 'battery_state' enum counts as battery; IP sensor only when known."""
+    tuya = MockConfigEntry(domain="tuya", data={})
+    tuya.add_to_hass(hass)
+    sacada = _add_device(hass, tuya, "tuya", "bfsacada", "sensor.temperatura_sacada", "Temperatura Sacada")
+    er.async_get(hass).async_get_or_create(
+        "sensor", "tuya", "bfsacadabattery_state", suggested_object_id="temperatura_sacada_battery_state",
+        config_entry=tuya, device_id=sacada.id, translation_key="battery_state")
+    hass.states.async_set("sensor.temperatura_sacada", "24")
+    lt = MockConfigEntry(domain="localtuya", data={"devices": {
+        "bfplug": {"device_id": "bfplug", "friendly_name": "Plug", "host": "10.10.0.5"}}})
+    lt.add_to_hass(hass)
+    _add_device(hass, lt, "localtuya", "local_bfplug", "switch.plug", "Plug")
+    hass.states.async_set("switch.plug", "on")
+
+    entry, coord = await _setup(hass, {})
+    assert coord.data["bfsacada"].battery is True
+    assert coord.data["bfplug"].battery is False
+
+    ids = {e.unique_id for e in er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)}
+    assert "bfplug_ip" in ids and "bfsacada_ip" not in ids
+
+    # Starts broadcasting later -> IP sensor shows up
+    coord._on_broadcast(Broadcast("bfsacada", "10.10.0.99", "3.3", None, time.time(), {}))
+    await _refresh(hass, coord)
+    ids = {e.unique_id for e in er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)}
+    assert "bfsacada_ip" in ids

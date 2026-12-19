@@ -43,7 +43,7 @@ A device only counts as having a problem after the **grace period** (default: 3 
 
 Battery devices sleep between reports, don't broadcast on the LAN and may show as `unavailable` while they doze. Judging them like a smart plug would flag them all the time, so Tuya Health treats them differently:
 
-- **Detection:** a device counts as battery powered when it has a `battery` sensor from its Tuya integration. Devices without one can be marked by hand in the options.
+- **Detection:** a device counts as battery powered when its Tuya integration exposes a battery entity: battery level, battery state (`low`/`middle`/`high`, as the official Tuya integration does) or battery voltage. Disabled battery entities count too. Devices without one can be marked by hand in the options.
 - **Last contact:** the last time any of its entities reported a value, even an unchanged one. Being available doesn't count, and broadcasts are not expected.
 - **Diagnosis:** `ok` while available, `sleeping` while unavailable but within the **battery timeout** (default: 24 h), and `stale` once it stays silent longer than that. Only `stale` counts as a problem.
 
@@ -57,7 +57,7 @@ The per-device sensors are attached to **the device created by the Tuya integrat
 | Connection problem | `problem` binary sensor; attribute `diagnosis` |
 | Connection diagnosis | enum sensor; attributes `battery_powered`, `last_report`, `configured_ip`, `broadcast_ip`, `configured_version`, `broadcast_version`, `version_mismatch`, `sources` |
 | Last contact | timestamp (integration connected or broadcast seen); kept across restarts |
-| IP | broadcast IP, falling back to the configured IP |
+| IP | broadcast IP, falling back to the configured IP; only created once the device has a known IP |
 | Last broadcast | timestamp; disabled by default because it changes every ~5 s |
 
 There are also two summary sensors on the "Tuya Health" device:
