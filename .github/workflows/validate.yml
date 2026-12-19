@@ -18,6 +18,8 @@ jobs:
       - uses: hacs/action@main
         with:
           category: integration
+          # brands só é exigido para entrar na loja padrão do HACS
+          ignore: brands
 
   tests:
     runs-on: ubuntu-latest
