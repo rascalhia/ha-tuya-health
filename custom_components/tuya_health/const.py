@@ -19,9 +19,12 @@ CONF_PROVIDERS = "providers"
 CONF_BROADCAST_TIMEOUT = "broadcast_timeout"  # minutes without broadcast = gone from LAN
 CONF_GRACE_PERIOD = "grace_period"  # minutes unavailable before it is a problem
 CONF_EXCLUDED = "excluded_devices"
+CONF_BATTERY_DEVICES = "battery_devices"  # force battery mode on these devices
+CONF_BATTERY_TIMEOUT = "battery_timeout"  # hours without any report for battery devices
 
 DEFAULT_BROADCAST_TIMEOUT = 10
 DEFAULT_GRACE_PERIOD = 3
+DEFAULT_BATTERY_TIMEOUT = 24
 
 UPDATE_INTERVAL_SECONDS = 30
 
@@ -42,6 +45,8 @@ DIAG_IP_CHANGED = "ip_changed"
 DIAG_KEY_OR_PROTOCOL = "key_or_protocol"
 DIAG_CLOUD_UNREACHABLE = "cloud_unreachable"
 DIAG_NO_ENTITIES = "no_entities"
+DIAG_SLEEPING = "sleeping"  # battery device dozing, within its timeout
+DIAG_STALE = "stale"  # battery device silent for longer than its timeout
 
 DIAGNOSES = [
     DIAG_OK,
@@ -51,6 +56,8 @@ DIAGNOSES = [
     DIAG_KEY_OR_PROTOCOL,
     DIAG_CLOUD_UNREACHABLE,
     DIAG_NO_ENTITIES,
+    DIAG_SLEEPING,
+    DIAG_STALE,
 ]
 
 PROBLEM_DIAGNOSES = {
@@ -59,6 +66,7 @@ PROBLEM_DIAGNOSES = {
     DIAG_KEY_OR_PROTOCOL,
     DIAG_CLOUD_UNREACHABLE,
     DIAG_NO_ENTITIES,
+    DIAG_STALE,
 }
 
 STORAGE_VERSION = 1

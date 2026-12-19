@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from homeassistant.config_entries import ConfigEntryDisabler
 from homeassistant.const import STATE_UNAVAILABLE
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry
@@ -220,3 +221,61 @@ async def test_no_forked_devices(hass, no_udp):
     assert [d.name for d in ours] == ["Tuya Health"]
     assert tomada.id not in {d.id for d in ours}
     assert _state(hass, entry, "bf1_diagnosis")[1].device_id == tomada.id
+
+
+async def test_disabled_devices_and_entries_are_skipped(hass, no_udp):
+    lt = MockConfigEntry(domain="localtuya", data={"devices": {
+        "bfon": {"device_id": "bfon", "friendly_name": "Ligada", "host": "1.1.1.1"},
+        "bfoff": {"device_id": "bfoff", "friendly_name": "Desativada", "host": "1.1.1.2"}}})
+    lt.add_to_hass(hass)
+    _add_device(hass, lt, "localtuya", "local_bfon", "switch.ligada", "Ligada")
+    off = _add_device(hass, lt, "localtuya", "local_bfoff", "switch.desativada", "Desativada")
+    dr.async_get(hass).async_update_device(off.id, disabled_by=dr.DeviceEntryDisabler.USER)
+    xt = MockConfigEntry(domain="xtend_tuya", data={})
+    xt.add_to_hass(hass)
+    xdev = _add_device(hass, xt, "xtend_tuya", "bfxoff", "vacuum.lucineide_xtend", "Lucineide_xtend")
+    dr.async_get(hass).async_update_device(xdev.id, disabled_by=dr.DeviceEntryDisabler.USER)
+    tuya = MockConfigEntry(domain="tuya", data={}, disabled_by=ConfigEntryDisabler.USER)
+    tuya.add_to_hass(hass)
+    hass.states.async_set("switch.ligada", "on")
+
+    entry, coord = await _setup(hass, {"grace_period": 0})
+    assert set(coord.data) == {"bfon"}
+    assert coord.providers == ["localtuya", "xtend_tuya"]  # disabled tuya entry ignored
+
+
+async def test_battery_devices(hass, no_udp):
+    tuya = MockConfigEntry(domain="tuya", data={})
+    tuya.add_to_hass(hass)
+    pir = _add_device(hass, tuya, "tuya", "bfpir", "binary_sensor.pir_sala", "PIR Sala")
+    er.async_get(hass).async_get_or_create(
+        "sensor", "tuya", "bfpir_battery", suggested_object_id="pir_sala_battery",
+        config_entry=tuya, device_id=pir.id, original_device_class="battery")
+    _add_device(hass, tuya, "tuya", "bfplug", "switch.plug", "Plug")  # mains, forced below
+    hass.states.async_set("binary_sensor.pir_sala", "off")
+    hass.states.async_set("sensor.pir_sala_battery", "80")
+    hass.states.async_set("switch.plug", STATE_UNAVAILABLE)
+
+    entry, coord = await _setup(hass, {"grace_period": 0, "battery_devices": ["bfplug"]})
+    pir_h, plug_h = coord.data["bfpir"], coord.data["bfplug"]
+    assert pir_h.battery and plug_h.battery
+    assert pir_h.diagnosis == "ok" and pir_h.last_report is not None
+
+    # Sleeping: unavailable, but reported recently
+    hass.states.async_set("binary_sensor.pir_sala", STATE_UNAVAILABLE)
+    hass.states.async_set("sensor.pir_sala_battery", STATE_UNAVAILABLE)
+    await _refresh(hass, coord)
+    assert coord.data["bfpir"].diagnosis == "sleeping"
+    assert not coord.data["bfpir"].problem
+    # Forced battery device never reported, still inside its first period
+    assert coord.data["bfplug"].diagnosis == "sleeping"
+
+    # Silent for longer than the timeout -> stale (a problem)
+    coord._last_contact["bfpir"] -= 25 * 3600
+    coord.started_at -= 25 * 3600
+    await _refresh(hass, coord)
+    assert coord.data["bfpir"].diagnosis == "stale" and coord.data["bfpir"].problem
+    assert coord.data["bfplug"].diagnosis == "stale"
+    st = _state(hass, entry, f"{entry.entry_id}_devices_with_problems")[0]
+    assert st.state == "2"
+    assert st.attributes["unit_of_measurement"] == "devices"  # translated unit

@@ -19,7 +19,13 @@
           "providers": "Integrations to monitor",
           "grace_period": "Grace period before flagging a problem",
           "broadcast_timeout": "Time without broadcast before a device is considered gone from the LAN",
-          "excluded_devices": "Ignored devices (e.g. battery devices that sleep)"
+          "excluded_devices": "Ignored devices (e.g. battery devices that sleep)",
+          "battery_timeout": "Silence allowed for battery devices",
+          "battery_devices": "Treat as battery powered (besides auto-detected)"
+        },
+        "data_description": {
+          "battery_timeout": "Battery devices sleep and don't broadcast. They only become a problem after this long without reporting anything.",
+          "battery_devices": "Auto-detected when they have a battery entity. Use this for the ones that don't."
         }
       }
     }
@@ -43,7 +49,9 @@
           "ip_changed": "IP changed",
           "key_or_protocol": "Local key or protocol",
           "cloud_unreachable": "Cloud unreachable",
-          "no_entities": "No entities"
+          "no_entities": "No entities",
+          "sleeping": "Sleeping",
+          "stale": "Stale"
         }
       },
       "last_contact": {
@@ -56,10 +64,12 @@
         "name": "IP"
       },
       "devices_with_problems": {
-        "name": "Devices with problems"
+        "name": "Devices with problems",
+        "unit_of_measurement": "devices"
       },
       "monitored_devices": {
-        "name": "Monitored devices"
+        "name": "Monitored devices",
+        "unit_of_measurement": "devices"
       }
     }
   }

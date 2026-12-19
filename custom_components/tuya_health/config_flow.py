@@ -11,10 +11,13 @@ from homeassistant.core import callback
 from homeassistant.helpers import selector
 
 from .const import (
+    CONF_BATTERY_DEVICES,
+    CONF_BATTERY_TIMEOUT,
     CONF_BROADCAST_TIMEOUT,
     CONF_EXCLUDED,
     CONF_GRACE_PERIOD,
     CONF_PROVIDERS,
+    DEFAULT_BATTERY_TIMEOUT,
     DEFAULT_BROADCAST_TIMEOUT,
     DEFAULT_GRACE_PERIOD,
     DOMAIN,
@@ -68,6 +71,10 @@ class TuyaHealthOptionsFlow(config_entries.OptionsFlow):
         for dev in discover(self.hass, installed):
             label = f"{dev.name} ({PROVIDER_LABELS.get(dev.provider, dev.provider)})"
             devices.setdefault(dev.dev_id, label)
+        device_options = [
+            selector.SelectOptionDict(value=k, label=v)
+            for k, v in sorted(devices.items(), key=lambda i: i[1].lower())
+        ]
 
         schema = vol.Schema(
             {
@@ -93,17 +100,26 @@ class TuyaHealthOptionsFlow(config_entries.OptionsFlow):
                 ): selector.NumberSelector(
                     selector.NumberSelectorConfig(min=1, max=120, unit_of_measurement="min", mode="box")
                 ),
+                vol.Required(
+                    CONF_BATTERY_TIMEOUT,
+                    default=opts.get(CONF_BATTERY_TIMEOUT, DEFAULT_BATTERY_TIMEOUT),
+                ): selector.NumberSelector(
+                    selector.NumberSelectorConfig(min=1, max=168, unit_of_measurement="h", mode="box")
+                ),
+                vol.Optional(
+                    CONF_BATTERY_DEVICES,
+                    default=[d for d in opts.get(CONF_BATTERY_DEVICES, []) if d in devices],
+                ): selector.SelectSelector(
+                    selector.SelectSelectorConfig(
+                        options=device_options, multiple=True, mode="dropdown"
+                    )
+                ),
                 vol.Optional(
                     CONF_EXCLUDED,
                     default=[d for d in opts.get(CONF_EXCLUDED, []) if d in devices],
                 ): selector.SelectSelector(
                     selector.SelectSelectorConfig(
-                        options=[
-                            selector.SelectOptionDict(value=k, label=v)
-                            for k, v in sorted(devices.items(), key=lambda i: i[1].lower())
-                        ],
-                        multiple=True,
-                        mode="list",
+                        options=device_options, multiple=True, mode="dropdown"
                     )
                 ),
             }

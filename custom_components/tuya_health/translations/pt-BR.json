@@ -19,7 +19,13 @@
           "providers": "Integrações a monitorar",
           "grace_period": "Carência antes de virar problema",
           "broadcast_timeout": "Tempo sem broadcast para considerar que sumiu da rede",
-          "excluded_devices": "Aparelhos ignorados (ex.: os que dormem a bateria)"
+          "excluded_devices": "Aparelhos ignorados (ex.: os que dormem a bateria)",
+          "battery_timeout": "Prazo sem sinal para aparelhos a bateria",
+          "battery_devices": "Tratar como a bateria (além dos detectados)"
+        },
+        "data_description": {
+          "battery_timeout": "Aparelhos a bateria dormem e não anunciam na rede. Só viram problema se passarem esse tempo sem reportar nada.",
+          "battery_devices": "Detectados automaticamente quando têm uma entidade de bateria. Use para os que não têm."
         }
       }
     }
@@ -43,7 +49,9 @@
           "ip_changed": "IP mudou",
           "key_or_protocol": "Local key ou protocolo",
           "cloud_unreachable": "Nuvem inacessível",
-          "no_entities": "Sem entidades"
+          "no_entities": "Sem entidades",
+          "sleeping": "Dormindo",
+          "stale": "Sem sinal"
         }
       },
       "last_contact": {
@@ -56,10 +64,12 @@
         "name": "IP"
       },
       "devices_with_problems": {
-        "name": "Aparelhos com problema"
+        "name": "Aparelhos com problema",
+        "unit_of_measurement": "aparelhos"
       },
       "monitored_devices": {
-        "name": "Aparelhos monitorados"
+        "name": "Aparelhos monitorados",
+        "unit_of_measurement": "aparelhos"
       }
     }
   }

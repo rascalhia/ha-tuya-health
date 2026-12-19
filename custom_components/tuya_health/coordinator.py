@@ -15,10 +15,13 @@ from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
 from .const import (
+    CONF_BATTERY_DEVICES,
+    CONF_BATTERY_TIMEOUT,
     CONF_BROADCAST_TIMEOUT,
     CONF_EXCLUDED,
     CONF_GRACE_PERIOD,
     CONF_PROVIDERS,
+    DEFAULT_BATTERY_TIMEOUT,
     DEFAULT_BROADCAST_TIMEOUT,
     DEFAULT_GRACE_PERIOD,
     DIAG_CLOUD_UNREACHABLE,
@@ -27,6 +30,8 @@ from .const import (
     DIAG_NO_ENTITIES,
     DIAG_OFFLINE,
     DIAG_OK,
+    DIAG_SLEEPING,
+    DIAG_STALE,
     DIAG_STARTING,
     DOMAIN,
     PROBLEM_DIAGNOSES,
@@ -48,6 +53,7 @@ class TuyaDeviceHealth:
     name: str
     sources: list[str]
     has_local_source: bool
+    battery: bool
     configured_ip: str | None
     configured_version: str | None
     ha_device_id: str | None
@@ -58,6 +64,7 @@ class TuyaDeviceHealth:
     broadcast_version: str | None = None
     last_broadcast: datetime | None = None
     last_contact: datetime | None = None
+    last_report: datetime | None = None
     unavailable_since: datetime | None = None
     diagnosis: str = DIAG_STARTING
 
@@ -134,6 +141,14 @@ class TuyaHealthCoordinator(DataUpdateCoordinator[dict[str, TuyaDeviceHealth]]):
     def excluded(self) -> set[str]:
         return set(self.entry.options.get(CONF_EXCLUDED, []))
 
+    @property
+    def forced_battery(self) -> set[str]:
+        return set(self.entry.options.get(CONF_BATTERY_DEVICES, []))
+
+    @property
+    def battery_timeout(self) -> float:
+        return float(self.entry.options.get(CONF_BATTERY_TIMEOUT, DEFAULT_BATTERY_TIMEOUT))
+
     # -------------------------------------------------------------- broadcast
     @callback
     def _on_broadcast(self, bc: Broadcast) -> None:
@@ -170,6 +185,7 @@ class TuyaHealthCoordinator(DataUpdateCoordinator[dict[str, TuyaDeviceHealth]]):
     async def _async_update_data(self) -> dict[str, TuyaDeviceHealth]:
         now = time.time()
         excluded = self.excluded
+        forced_battery = self.forced_battery
         result: dict[str, TuyaDeviceHealth] = {}
         all_entities: set[str] = set()
 
@@ -184,8 +200,20 @@ class TuyaHealthCoordinator(DataUpdateCoordinator[dict[str, TuyaDeviceHealth]]):
             states = [self.hass.states.get(e) for e in entity_ids]
             available = [s for s in states if s is not None and s.state != STATE_UNAVAILABLE]
             connected = bool(available) if entity_ids else None
+            battery = dev_id in forced_battery or any(d.battery for d in items)
 
-            if connected:
+            # Last time any entity of the device reported a value (even unchanged)
+            reports = [s.last_reported.timestamp() for s in available]
+            last_report = max(reports) if reports else None
+
+            if battery:
+                # Being "available" says little for a sleeping device: only a
+                # real report counts as contact.
+                if last_report:
+                    self._last_contact[dev_id] = max(
+                        last_report, self._last_contact.get(dev_id, 0)
+                    )
+            elif connected:
                 self._last_contact[dev_id] = now
                 self._unavailable_since.pop(dev_id, None)
             elif connected is False:
@@ -199,6 +227,7 @@ class TuyaHealthCoordinator(DataUpdateCoordinator[dict[str, TuyaDeviceHealth]]):
                 name=primary.name,
                 sources=[d.provider for d in items],
                 has_local_source=local is not None,
+                battery=battery,
                 configured_ip=local.configured_ip if local else None,
                 configured_version=local.configured_version if local else None,
                 ha_device_id=primary.ha_device_id,
@@ -209,6 +238,7 @@ class TuyaHealthCoordinator(DataUpdateCoordinator[dict[str, TuyaDeviceHealth]]):
                 broadcast_version=bc.version if bc else None,
                 last_broadcast=_ts(bc.received_at) if bc else None,
                 last_contact=_ts(self._last_contact.get(dev_id)),
+                last_report=_ts(last_report),
                 unavailable_since=_ts(self._unavailable_since.get(dev_id)),
             )
             health.diagnosis = self._diagnose(health, bc_fresh, now)
@@ -221,6 +251,9 @@ class TuyaHealthCoordinator(DataUpdateCoordinator[dict[str, TuyaDeviceHealth]]):
     def _diagnose(self, h: TuyaDeviceHealth, bc_fresh: bool, now: float) -> str:
         if h.connected is None:
             return DIAG_NO_ENTITIES
+
+        if h.battery:
+            return self._diagnose_battery(h, now)
 
         ip_changed = bool(
             bc_fresh
@@ -250,3 +283,13 @@ class TuyaHealthCoordinator(DataUpdateCoordinator[dict[str, TuyaDeviceHealth]]):
                 return DIAG_KEY_OR_PROTOCOL  # local key changed or wrong version
             return DIAG_CLOUD_UNREACHABLE  # device online, Tuya cloud path broken
         return DIAG_OFFLINE
+
+    def _diagnose_battery(self, h: TuyaDeviceHealth, now: float) -> str:
+        """Battery devices sleep: judge them only by how long they stay silent."""
+        last = self._last_contact.get(h.dev_id)
+        if last is not None and now - last < self.battery_timeout * 3600:
+            return DIAG_OK if h.connected else DIAG_SLEEPING
+        if last is None and now - self.started_at < self.battery_timeout * 3600:
+            # Never heard from it since we started tracking: give it a full period
+            return DIAG_SLEEPING
+        return DIAG_STALE

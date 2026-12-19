@@ -1,0 +1,49 @@
+{
+  "entity": {
+    "binary_sensor": {
+      "connection": {
+        "default": "mdi:lan-connect",
+        "state": {
+          "off": "mdi:lan-disconnect"
+        }
+      },
+      "problem": {
+        "default": "mdi:check-circle-outline",
+        "state": {
+          "on": "mdi:alert-circle-outline"
+        }
+      }
+    },
+    "sensor": {
+      "diagnosis": {
+        "default": "mdi:stethoscope",
+        "state": {
+          "ok": "mdi:check-network-outline",
+          "starting": "mdi:timer-sand",
+          "offline": "mdi:wifi-off",
+          "ip_changed": "mdi:ip-network-outline",
+          "key_or_protocol": "mdi:key-alert-outline",
+          "cloud_unreachable": "mdi:cloud-off-outline",
+          "no_entities": "mdi:help-network-outline",
+          "sleeping": "mdi:sleep",
+          "stale": "mdi:battery-alert-variant-outline"
+        }
+      },
+      "last_contact": {
+        "default": "mdi:clock-check-outline"
+      },
+      "last_broadcast": {
+        "default": "mdi:access-point-network"
+      },
+      "ip": {
+        "default": "mdi:ip-network"
+      },
+      "devices_with_problems": {
+        "default": "mdi:wifi-alert"
+      },
+      "monitored_devices": {
+        "default": "mdi:wifi-check"
+      }
+    }
+  }
+}

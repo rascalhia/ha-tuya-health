@@ -13,7 +13,7 @@ It works with these integrations, alone or together:
 | [Xtend Tuya](https://github.com/azerty9971/xtend_tuya) | `xtend_tuya` | cloud |
 | [Tuya (official)](https://www.home-assistant.io/integrations/tuya/) | `tuya` | cloud |
 
-Devices are discovered automatically from those integrations. You don't need to list them yourself. If the same device appears in more than one integration, it is merged into one record, and the local integration's data takes priority.
+Devices are discovered automatically from those integrations. You don't need to list them yourself. Devices you disabled in Home Assistant, and disabled integration entries, are skipped. If the same device appears in more than one integration, it is merged into one record, and the local integration's data takes priority.
 
 ## How it works
 
@@ -35,7 +35,17 @@ Tuya Health never opens a connection to your devices. Port 6668 stays with your 
 | lost | no | — | `offline` |
 | no enabled entities | — | — | `no_entities` |
 
+Battery devices are handled separately (see below), with two extra states: `sleeping` (not a problem) and `stale`.
+
 A device only counts as having a problem after the **grace period** (default: 3 min). For the first few minutes after Home Assistant starts, the diagnosis is `starting`.
+
+## Battery devices
+
+Battery devices sleep between reports, don't broadcast on the LAN and may show as `unavailable` while they doze. Judging them like a smart plug would flag them all the time, so Tuya Health treats them differently:
+
+- **Detection:** a device counts as battery powered when it has a `battery` sensor from its Tuya integration. Devices without one can be marked by hand in the options.
+- **Last contact:** the last time any of its entities reported a value, even an unchanged one. Being available doesn't count, and broadcasts are not expected.
+- **Diagnosis:** `ok` while available, `sleeping` while unavailable but within the **battery timeout** (default: 24 h), and `stale` once it stays silent longer than that. Only `stale` counts as a problem.
 
 ## Entities
 
@@ -45,7 +55,7 @@ The per-device sensors are attached to **the device created by the Tuya integrat
 |---|---|
 | Connection | `connectivity` binary sensor; attributes `sources`, `available_entities`, `unavailable_since` |
 | Connection problem | `problem` binary sensor; attribute `diagnosis` |
-| Connection diagnosis | enum sensor; attributes `configured_ip`, `broadcast_ip`, `configured_version`, `broadcast_version`, `version_mismatch`, `sources` |
+| Connection diagnosis | enum sensor; attributes `battery_powered`, `last_report`, `configured_ip`, `broadcast_ip`, `configured_version`, `broadcast_version`, `version_mismatch`, `sources` |
 | Last contact | timestamp (integration connected or broadcast seen); kept across restarts |
 | IP | broadcast IP, falling back to the configured IP |
 | Last broadcast | timestamp; disabled by default because it changes every ~5 s |
@@ -53,7 +63,7 @@ The per-device sensors are attached to **the device created by the Tuya integrat
 There are also two summary sensors on the "Tuya Health" device:
 
 - **Devices with problems** (`sensor.tuya_health_devices_with_problems`): a count, with the attributes `devices` (names) and `details` (name, diagnosis, sources, IPs, last contact), plus `udp_ports_ok` / `udp_ports_failed`.
-- **Monitored devices** (`sensor.tuya_health_monitored_devices`): a count, with `connected`, `broadcasting`, `by_source` and `providers`.
+- **Monitored devices** (`sensor.tuya_health_monitored_devices`): a count, with `connected`, `broadcasting`, `battery_powered`, `by_source` and `providers`.
 
 > Entity IDs are generated in your Home Assistant language when the entities are first created. Check the real IDs under Settings → Entities.
 
@@ -68,7 +78,9 @@ There are also two summary sensors on the "Tuya Health" device:
 - **Integrations to monitor:** defaults to every supported integration that is installed.
 - **Grace period:** minutes a device may be unavailable before it is flagged.
 - **Broadcast timeout:** minutes without a broadcast before a device is considered gone from the LAN.
-- **Ignored devices:** for example, battery devices that sleep and don't broadcast.
+- **Battery timeout:** hours a battery device may stay silent before it is `stale`.
+- **Treat as battery powered:** devices to handle as battery devices, besides the auto-detected ones.
+- **Ignored devices:** devices you don't want to monitor at all.
 
 ## Daily report example
 
@@ -76,7 +88,7 @@ A message template that lists the devices with problems:
 
 ```jinja
 {%- set tuya = state_attr('sensor.tuya_health_devices_with_problems', 'details') or [] %}
-{%- set label = {'offline': 'offline', 'ip_changed': 'IP changed', 'key_or_protocol': 'local key/protocol', 'cloud_unreachable': 'cloud unreachable', 'no_entities': 'no entities'} %}
+{%- set label = {'offline': 'offline', 'ip_changed': 'IP changed', 'key_or_protocol': 'local key/protocol', 'cloud_unreachable': 'cloud unreachable', 'no_entities': 'no entities', 'stale': 'no report (battery)'} %}
 {%- if tuya | count > 0 %}
 📶 Tuya Wi-Fi devices with problems:
 {%- for d in tuya %}

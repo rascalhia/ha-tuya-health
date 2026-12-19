@@ -36,6 +36,7 @@ class DiscoveredDevice:
     configured_version: str | None = None
     ha_device_id: str | None = None
     entity_ids: list[str] = field(default_factory=list)
+    battery: bool = False
 
     @property
     def is_local(self) -> bool:
@@ -58,7 +59,34 @@ def _active_entities(ent_reg: er.EntityRegistry, device_id: str, platform: str) 
 def _devices_of_entry(
     hass: HomeAssistant, entry: ConfigEntry
 ) -> list[dr.DeviceEntry]:
-    return dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)
+    """Devices of a config entry, without the ones the user disabled."""
+    return [
+        d
+        for d in dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)
+        if d.disabled_by is None
+    ]
+
+
+def _disabled_device_ids(hass: HomeAssistant, entry: ConfigEntry) -> set[str]:
+    return {
+        d.id
+        for d in dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)
+        if d.disabled_by is not None
+    }
+
+
+def _entries(hass: HomeAssistant, domain: str) -> list[ConfigEntry]:
+    """Enabled config entries of a domain."""
+    return [e for e in hass.config_entries.async_entries(domain) if e.disabled_by is None]
+
+
+def _has_battery(ent_reg: er.EntityRegistry, entity_ids: list[str]) -> bool:
+    """A device is battery powered if one of its entities is a battery sensor."""
+    for entity_id in entity_ids:
+        entry = ent_reg.async_get(entity_id)
+        if entry and (entry.device_class or entry.original_device_class) == "battery":
+            return True
+    return False
 
 
 def _version(value: Any) -> str | None:
@@ -71,7 +99,8 @@ def _discover_localtuya(hass: HomeAssistant) -> list[DiscoveredDevice]:
     ent_reg = er.async_get(hass)
     found: list[DiscoveredDevice] = []
 
-    for entry in hass.config_entries.async_entries(PROVIDER_LOCALTUYA):
+    for entry in _entries(hass, PROVIDER_LOCALTUYA):
+        disabled = _disabled_device_ids(hass, entry)
         raw = entry.data.get("devices")
         if isinstance(raw, dict):
             configs = {str(c.get("device_id", k)): c for k, c in raw.items()}
@@ -82,12 +111,22 @@ def _discover_localtuya(hass: HomeAssistant) -> list[DiscoveredDevice]:
 
         # HA devices created by LocalTuya use the identifier "local_<dev_id>"
         registry_devices: dict[str, dr.DeviceEntry] = {}
-        for device in _devices_of_entry(hass, entry):
+        disabled_ids: set[str] = set()
+        for device in dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id):
             for domain, ident in device.identifiers:
-                if domain == PROVIDER_LOCALTUYA:
-                    registry_devices[str(ident).removeprefix("local_")] = device
+                if domain != PROVIDER_LOCALTUYA:
+                    continue
+                key = str(ident).removeprefix("local_")
+                if device.id in disabled:
+                    disabled_ids.add(key)
+                else:
+                    registry_devices[key] = device
 
         for dev_id, conf in configs.items():
+            if dev_id in disabled_ids:
+                continue  # device disabled by the user
+            if conf.get("enabled") is False:
+                continue  # device disabled inside hass-localtuya
             device = registry_devices.get(dev_id)
             entity_ids = _active_entities(ent_reg, device.id, PROVIDER_LOCALTUYA) if device else []
             if not entity_ids:
@@ -108,6 +147,7 @@ def _discover_localtuya(hass: HomeAssistant) -> list[DiscoveredDevice]:
                     configured_version=_version(conf.get("protocol_version")),
                     ha_device_id=device.id if device else None,
                     entity_ids=entity_ids,
+                    battery=_has_battery(ent_reg, entity_ids),
                 )
             )
     return found
@@ -119,11 +159,13 @@ def _discover_tuya_local(hass: HomeAssistant) -> list[DiscoveredDevice]:
     ent_reg = er.async_get(hass)
     found: list[DiscoveredDevice] = []
 
-    for entry in hass.config_entries.async_entries(PROVIDER_TUYA_LOCAL):
+    for entry in _entries(hass, PROVIDER_TUYA_LOCAL):
         data = {**entry.data, **entry.options}
         dev_id = data.get("device_id")
         if not dev_id:
             continue
+        if _disabled_device_ids(hass, entry):
+            continue  # its only device is disabled
         devices = _devices_of_entry(hass, entry)
         device = devices[0] if devices else None
         entity_ids = [
@@ -140,6 +182,7 @@ def _discover_tuya_local(hass: HomeAssistant) -> list[DiscoveredDevice]:
                 configured_version=_version(data.get("protocol_version")),
                 ha_device_id=device.id if device else None,
                 entity_ids=entity_ids,
+                battery=_has_battery(ent_reg, entity_ids),
             )
         )
     return found
@@ -150,20 +193,22 @@ def _discover_by_identifier(hass: HomeAssistant, domain: str) -> list[Discovered
     """Cloud based integrations: the device identifier is the Tuya device id."""
     ent_reg = er.async_get(hass)
     found: list[DiscoveredDevice] = []
-    for entry in hass.config_entries.async_entries(domain):
+    for entry in _entries(hass, domain):
         for device in _devices_of_entry(hass, entry):
             dev_id = next(
                 (str(ident) for dom, ident in device.identifiers if dom == domain), None
             )
             if not dev_id:
                 continue
+            entity_ids = _active_entities(ent_reg, device.id, domain)
             found.append(
                 DiscoveredDevice(
                     dev_id=dev_id,
                     provider=domain,
                     name=device.name_by_user or device.name or dev_id,
                     ha_device_id=device.id,
-                    entity_ids=_active_entities(ent_reg, device.id, domain),
+                    entity_ids=entity_ids,
+                    battery=_has_battery(ent_reg, entity_ids),
                 )
             )
     return found
@@ -179,7 +224,7 @@ DISCOVERERS = {
 
 def installed_providers(hass: HomeAssistant) -> list[str]:
     """Supported Tuya integrations that have at least one config entry."""
-    return [p for p in DISCOVERERS if hass.config_entries.async_entries(p)]
+    return [p for p in DISCOVERERS if _entries(hass, p)]
 
 
 def discover(hass: HomeAssistant, providers: list[str]) -> list[DiscoveredDevice]:

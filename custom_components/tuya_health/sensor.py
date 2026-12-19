@@ -63,6 +63,8 @@ class Diagnosis(TuyaHealthEntity, SensorEntity):
         return {
             "tuya_device_id": d.dev_id,
             "sources": d.sources,
+            "battery_powered": d.battery,
+            "last_report": d.last_report.isoformat() if d.last_report else None,
             "configured_ip": d.configured_ip,
             "broadcast_ip": d.broadcast_ip,
             "configured_version": d.configured_version,
@@ -135,8 +137,6 @@ class _HubEntity(CoordinatorEntity[TuyaHealthCoordinator], SensorEntity):
 class ProblemSummary(_HubEntity):
     """How many devices have a problem; meant for daily reports."""
 
-    _attr_icon = "mdi:wifi-alert"
-    _attr_native_unit_of_measurement = "devices"
 
     def __init__(self, coordinator):
         super().__init__(coordinator, "devices_with_problems")
@@ -155,6 +155,7 @@ class ProblemSummary(_HubEntity):
                     "name": d.name,
                     "diagnosis": d.diagnosis,
                     "sources": d.sources,
+                    "battery_powered": d.battery,
                     "configured_ip": d.configured_ip,
                     "broadcast_ip": d.broadcast_ip,
                     "last_contact": d.last_contact.isoformat() if d.last_contact else None,
@@ -167,8 +168,6 @@ class ProblemSummary(_HubEntity):
 
 
 class DeviceCount(_HubEntity):
-    _attr_icon = "mdi:wifi-check"
-    _attr_native_unit_of_measurement = "devices"
     _attr_entity_category = EntityCategory.DIAGNOSTIC
 
     def __init__(self, coordinator):
@@ -188,6 +187,7 @@ class DeviceCount(_HubEntity):
         return {
             "connected": sum(1 for d in data.values() if d.connected),
             "broadcasting": sum(1 for d in data.values() if d.broadcast_ip),
+            "battery_powered": sum(1 for d in data.values() if d.battery),
             "by_source": by_source,
             "providers": self.coordinator.providers,
         }
