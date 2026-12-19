@@ -205,3 +205,18 @@ async def test_config_flow(hass):
     assert r["type"] == "form"
     r = await hass.config_entries.flow.async_configure(r["flow_id"], {})
     assert r["type"] == "create_entry"
+
+
+async def test_no_forked_devices(hass, no_udp):
+    """Our entities link to the Tuya device; our entry owns only the hub device."""
+    lt = MockConfigEntry(domain="localtuya", data={"devices": {
+        "bf1": {"device_id": "bf1", "friendly_name": "Tomada", "host": "1.1.1.1"}}})
+    lt.add_to_hass(hass)
+    tomada = _add_device(hass, lt, "localtuya", "local_bf1", "switch.tomada", "Tomada")
+    hass.states.async_set("switch.tomada", "on")
+    entry, _ = await _setup(hass, {})
+
+    ours = dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)
+    assert [d.name for d in ours] == ["Tuya Health"]
+    assert tomada.id not in {d.id for d in ours}
+    assert _state(hass, entry, "bf1_diagnosis")[1].device_id == tomada.id

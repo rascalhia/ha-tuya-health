@@ -1,4 +1,4 @@
-"""Base entity: attaches the sensors to the device created by the Tuya integration."""
+"""Base entity: links the sensors to the device created by the Tuya integration."""
 
 from __future__ import annotations
 
@@ -20,20 +20,26 @@ class TuyaHealthEntity(CoordinatorEntity[TuyaHealthCoordinator]):
         self.dev_id = dev_id
         self._attr_unique_id = f"{dev_id}_{key}"
         self._attr_translation_key = key
-        self._attr_device_info = self._build_device_info()
 
-    def _build_device_info(self) -> DeviceInfo:
-        dev = self.coordinator.data[self.dev_id]
-        if dev.ha_device_id:
-            device = dr.async_get(self.coordinator.hass).async_get(dev.ha_device_id)
-            if device and device.identifiers:
-                # Reuse the device created by the Tuya integration
-                return DeviceInfo(identifiers=set(device.identifiers))
-        return DeviceInfo(
-            identifiers={(DOMAIN, self.dev_id)},
-            name=dev.name,
-            manufacturer="Tuya",
+        dev = coordinator.data[dev_id]
+        device = (
+            dr.async_get(coordinator.hass).async_get(dev.ha_device_id)
+            if dev.ha_device_id
+            else None
         )
+        if device is not None:
+            # Since HA 2026.8 a device belongs to a single config entry. Returning
+            # the other integration's identifiers in device_info would fork a new,
+            # unnamed device under our entry. Linking via device_entry is the
+            # supported way to show our entities on the Tuya integration's device.
+            self.device_entry = device
+        else:
+            # No device from the Tuya integration: create our own
+            self._attr_device_info = DeviceInfo(
+                identifiers={(DOMAIN, dev_id)},
+                name=dev.name,
+                manufacturer="Tuya",
+            )
 
     @property
     def device(self) -> TuyaDeviceHealth | None:
