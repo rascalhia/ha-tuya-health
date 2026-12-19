@@ -1,0 +1,64 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Tuya Health",
+        "description": "Monitors the health of LocalTuya Wi-Fi devices: local connection, last contact and IP. Devices are discovered automatically."
+      }
+    },
+    "abort": {
+      "already_configured": "Tuya Health is already configured.",
+      "no_localtuya": "No LocalTuya configuration found."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Tuya Health options",
+        "data": {
+          "grace_period": "Grace period before flagging a problem",
+          "broadcast_timeout": "Time without broadcast before a device is considered gone",
+          "excluded_devices": "Ignored devices (e.g. battery devices that sleep)"
+        }
+      }
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "conexao_local": {
+        "name": "Local connection"
+      },
+      "problema": {
+        "name": "Connection problem"
+      }
+    },
+    "sensor": {
+      "diagnostico": {
+        "name": "Connection diagnosis",
+        "state": {
+          "ok": "OK",
+          "iniciando": "Starting",
+          "offline": "Offline",
+          "ip_mudou": "IP changed",
+          "chave_ou_protocolo": "Local key or protocol",
+          "sem_entidades": "No entities"
+        }
+      },
+      "ultimo_contato": {
+        "name": "Last contact"
+      },
+      "ultimo_broadcast": {
+        "name": "Last broadcast"
+      },
+      "ip": {
+        "name": "IP"
+      },
+      "com_problema": {
+        "name": "Devices with problems"
+      },
+      "monitorados": {
+        "name": "Monitored devices"
+      }
+    }
+  }
+}
