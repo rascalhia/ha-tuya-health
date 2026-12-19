@@ -1,0 +1,190 @@
+"""Discover Tuya devices from the supported Tuya integrations.
+
+Every provider turns the Home Assistant device/entity registries (plus the
+integration's own config entry data, when it has local details) into a list
+of ``DiscoveredDevice`` objects keyed by the Tuya device id (``gwId``).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers import device_registry as dr, entity_registry as er
+
+from .const import (
+    PROVIDER_LOCALTUYA,
+    PROVIDER_TUYA,
+    PROVIDER_TUYA_LOCAL,
+    PROVIDER_XTEND_TUYA,
+)
+
+# Providers that talk to the device over the LAN (port 6668).
+LOCAL_PROVIDERS = {PROVIDER_LOCALTUYA, PROVIDER_TUYA_LOCAL}
+
+
+@dataclass
+class DiscoveredDevice:
+    """A Tuya device as seen by one integration."""
+
+    dev_id: str
+    provider: str
+    name: str
+    configured_ip: str | None = None
+    configured_version: str | None = None
+    ha_device_id: str | None = None
+    entity_ids: list[str] = field(default_factory=list)
+
+    @property
+    def is_local(self) -> bool:
+        return self.provider in LOCAL_PROVIDERS
+
+
+def _active_entities(ent_reg: er.EntityRegistry, device_id: str, platform: str) -> list[str]:
+    """Enabled entities of a device that belong to the given integration.
+
+    Filtering by platform matters: our own health sensors live on the same
+    device and must not count as "the device is reachable".
+    """
+    return [
+        e.entity_id
+        for e in er.async_entries_for_device(ent_reg, device_id)
+        if e.disabled_by is None and e.platform == platform
+    ]
+
+
+def _devices_of_entry(
+    hass: HomeAssistant, entry: ConfigEntry
+) -> list[dr.DeviceEntry]:
+    return dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)
+
+
+def _version(value: Any) -> str | None:
+    return str(value) if value not in (None, "", "auto") else None
+
+
+# --------------------------------------------------------------------- LocalTuya
+def _discover_localtuya(hass: HomeAssistant) -> list[DiscoveredDevice]:
+    """rospogrigio/localtuya and xZetsubou/hass-localtuya (same domain)."""
+    ent_reg = er.async_get(hass)
+    found: list[DiscoveredDevice] = []
+
+    for entry in hass.config_entries.async_entries(PROVIDER_LOCALTUYA):
+        raw = entry.data.get("devices")
+        if isinstance(raw, dict):
+            configs = {str(c.get("device_id", k)): c for k, c in raw.items()}
+        elif entry.data.get("device_id"):  # very old format: one entry per device
+            configs = {str(entry.data["device_id"]): dict(entry.data)}
+        else:
+            configs = {}
+
+        # HA devices created by LocalTuya use the identifier "local_<dev_id>"
+        registry_devices: dict[str, dr.DeviceEntry] = {}
+        for device in _devices_of_entry(hass, entry):
+            for domain, ident in device.identifiers:
+                if domain == PROVIDER_LOCALTUYA:
+                    registry_devices[str(ident).removeprefix("local_")] = device
+
+        for dev_id, conf in configs.items():
+            device = registry_devices.get(dev_id)
+            entity_ids = _active_entities(ent_reg, device.id, PROVIDER_LOCALTUYA) if device else []
+            if not entity_ids:
+                # Fallback: entity unique_id is "local_<dev_id>_<dp>"
+                entity_ids = [
+                    e.entity_id
+                    for e in er.async_entries_for_config_entry(ent_reg, entry.entry_id)
+                    if dev_id in (e.unique_id or "")
+                    and e.disabled_by is None
+                    and e.platform == PROVIDER_LOCALTUYA
+                ]
+            found.append(
+                DiscoveredDevice(
+                    dev_id=dev_id,
+                    provider=PROVIDER_LOCALTUYA,
+                    name=conf.get("friendly_name") or (device and device.name) or dev_id,
+                    configured_ip=conf.get("host"),
+                    configured_version=_version(conf.get("protocol_version")),
+                    ha_device_id=device.id if device else None,
+                    entity_ids=entity_ids,
+                )
+            )
+    return found
+
+
+# -------------------------------------------------------------------- Tuya Local
+def _discover_tuya_local(hass: HomeAssistant) -> list[DiscoveredDevice]:
+    """make-all/tuya-local: one config entry per device."""
+    ent_reg = er.async_get(hass)
+    found: list[DiscoveredDevice] = []
+
+    for entry in hass.config_entries.async_entries(PROVIDER_TUYA_LOCAL):
+        data = {**entry.data, **entry.options}
+        dev_id = data.get("device_id")
+        if not dev_id:
+            continue
+        devices = _devices_of_entry(hass, entry)
+        device = devices[0] if devices else None
+        entity_ids = [
+            e.entity_id
+            for e in er.async_entries_for_config_entry(ent_reg, entry.entry_id)
+            if e.disabled_by is None and e.platform == PROVIDER_TUYA_LOCAL
+        ]
+        found.append(
+            DiscoveredDevice(
+                dev_id=str(dev_id),
+                provider=PROVIDER_TUYA_LOCAL,
+                name=(device and (device.name_by_user or device.name)) or entry.title or dev_id,
+                configured_ip=data.get("host"),
+                configured_version=_version(data.get("protocol_version")),
+                ha_device_id=device.id if device else None,
+                entity_ids=entity_ids,
+            )
+        )
+    return found
+
+
+# ------------------------------------------------- Tuya (official) / Xtend Tuya
+def _discover_by_identifier(hass: HomeAssistant, domain: str) -> list[DiscoveredDevice]:
+    """Cloud based integrations: the device identifier is the Tuya device id."""
+    ent_reg = er.async_get(hass)
+    found: list[DiscoveredDevice] = []
+    for entry in hass.config_entries.async_entries(domain):
+        for device in _devices_of_entry(hass, entry):
+            dev_id = next(
+                (str(ident) for dom, ident in device.identifiers if dom == domain), None
+            )
+            if not dev_id:
+                continue
+            found.append(
+                DiscoveredDevice(
+                    dev_id=dev_id,
+                    provider=domain,
+                    name=device.name_by_user or device.name or dev_id,
+                    ha_device_id=device.id,
+                    entity_ids=_active_entities(ent_reg, device.id, domain),
+                )
+            )
+    return found
+
+
+DISCOVERERS = {
+    PROVIDER_LOCALTUYA: _discover_localtuya,
+    PROVIDER_TUYA_LOCAL: _discover_tuya_local,
+    PROVIDER_TUYA: lambda hass: _discover_by_identifier(hass, PROVIDER_TUYA),
+    PROVIDER_XTEND_TUYA: lambda hass: _discover_by_identifier(hass, PROVIDER_XTEND_TUYA),
+}
+
+
+def installed_providers(hass: HomeAssistant) -> list[str]:
+    """Supported Tuya integrations that have at least one config entry."""
+    return [p for p in DISCOVERERS if hass.config_entries.async_entries(p)]
+
+
+def discover(hass: HomeAssistant, providers: list[str]) -> list[DiscoveredDevice]:
+    devices: list[DiscoveredDevice] = []
+    for provider in providers:
+        if provider in DISCOVERERS:
+            devices.extend(DISCOVERERS[provider](hass))
+    return devices

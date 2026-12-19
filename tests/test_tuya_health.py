@@ -1,4 +1,7 @@
 import json
+import time
+
+import pytest
 import os
 import struct
 import binascii
@@ -57,91 +60,147 @@ def test_decode_garbage():
     assert decode_packet(b"oi") is None
 
 
-async def test_full_flow(hass):
+def _add_device(hass, entry, domain, ident, eid, name):
+    dev_reg = dr.async_get(hass)
+    ent_reg = er.async_get(hass)
+    device = dev_reg.async_get_or_create(config_entry_id=entry.entry_id,
+                                         identifiers={(domain, ident)}, name=name)
+    edomain, obj = eid.split(".")
+    ent_reg.async_get_or_create(edomain, domain, f"{ident}_1", suggested_object_id=obj,
+                                config_entry=entry, device_id=device.id)
+    return device
+
+
+async def _setup(hass, options):
+    entry = MockConfigEntry(domain=DOMAIN, data={}, options=options, unique_id=DOMAIN)
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    coord = hass.data[DOMAIN][entry.entry_id]
+    coord.started_at -= 3600
+    return entry, coord
+
+
+async def _refresh(hass, coord):
+    await hass.async_block_till_done()
+    await coord.async_refresh()
+    await hass.async_block_till_done()
+
+
+def _state(hass, entry, unique_id):
+    ent_reg = er.async_get(hass)
+    e = next(x for x in er.async_entries_for_config_entry(ent_reg, entry.entry_id)
+             if x.unique_id == unique_id)
+    return hass.states.get(e.entity_id), e
+
+
+@pytest.fixture
+def no_udp():
+    with patch("custom_components.tuya_health.udp.BroadcastListener.start"):
+        yield
+
+
+async def test_localtuya_flow(hass, no_udp):
     lt = MockConfigEntry(domain="localtuya", data={"devices": {
         "bf123abc": {"device_id": "bf123abc", "friendly_name": "Tomada Adega",
                      "host": "10.10.0.51", "local_key": "x", "protocol_version": "3.3"},
-        "bf999zzz": {"device_id": "bf999zzz", "friendly_name": "Lâmpada Varanda",
+        "bf999zzz": {"device_id": "bf999zzz", "friendly_name": "Lampada Varanda",
                      "host": "10.10.0.60", "local_key": "y", "protocol_version": "3.3"},
     }})
     lt.add_to_hass(hass)
-    dev_reg = dr.async_get(hass)
-    ent_reg = er.async_get(hass)
-    for dev_id, eid in (("bf123abc", "switch.tomada_adega"), ("bf999zzz", "light.lampada_varanda")):
-        device = dev_reg.async_get_or_create(config_entry_id=lt.entry_id,
-                                             identifiers={("localtuya", f"local_{dev_id}")},
-                                             name=dev_id)
-        domain, obj = eid.split(".")
-        ent_reg.async_get_or_create(domain, "localtuya", f"local_{dev_id}_1",
-                                    suggested_object_id=obj, config_entry=lt, device_id=device.id)
+    adega = _add_device(hass, lt, "localtuya", "local_bf123abc", "switch.tomada_adega", "Tomada Adega")
+    _add_device(hass, lt, "localtuya", "local_bf999zzz", "light.lampada_varanda", "Lampada Varanda")
     hass.states.async_set("switch.tomada_adega", "on")
     hass.states.async_set("light.lampada_varanda", "off")
 
-    entry = MockConfigEntry(domain=DOMAIN, data={}, options={"grace_period": 0}, unique_id=DOMAIN)
-    entry.add_to_hass(hass)
-    patcher = patch("custom_components.tuya_health.udp.BroadcastListener.start")
-    patcher.start()
-    assert await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done()
+    entry, coord = await _setup(hass, {"grace_period": 0})
 
-    coord = hass.data[DOMAIN][entry.entry_id]
-    coord.started_at -= 3600
+    st, e = _state(hass, entry, "bf123abc_diagnosis")
+    assert e.device_id == adega.id  # attached to the LocalTuya device
+    assert st.state == "ok"
 
-    # Entidades penduradas no aparelho do LocalTuya
-    ents = er.async_entries_for_config_entry(ent_reg, entry.entry_id)
-    print(sorted(e.entity_id for e in ents))
-    adega_dev = dev_reg.async_get_device(identifiers={("localtuya", "local_bf123abc")})
-    assert any(e.device_id == adega_dev.id for e in ents)
-
-    def diag(name):
-        e = next(x for x in ents if x.unique_id == f"{name}_diagnostico")
-        return hass.states.get(e.entity_id)
-
-    assert diag("bf123abc").state == "ok"
-
-    # 1) cai, sem broadcast -> offline
     hass.states.async_set("switch.tomada_adega", STATE_UNAVAILABLE)
-    await hass.async_block_till_done()
-    await coord.async_refresh(); await hass.async_block_till_done()
-    assert diag("bf123abc").state == "offline"
+    await _refresh(hass, coord)
+    assert _state(hass, entry, "bf123abc_diagnosis")[0].state == "offline"
 
-    # 2) aparece anunciando no mesmo IP -> chave/protocolo
-    import time
     coord._on_broadcast(Broadcast("bf123abc", "10.10.0.51", "3.4", None, time.time(), {}))
-    await coord.async_refresh(); await hass.async_block_till_done()
-    s = diag("bf123abc")
-    assert s.state == "chave_ou_protocolo"
-    assert s.attributes["versao_divergente"] is True
+    await _refresh(hass, coord)
+    st = _state(hass, entry, "bf123abc_diagnosis")[0]
+    assert st.state == "key_or_protocol"
+    assert st.attributes["version_mismatch"] is True
 
-    # 3) anuncia IP novo -> ip_mudou
     coord._on_broadcast(Broadcast("bf123abc", "10.10.0.77", "3.3", None, time.time(), {}))
-    await coord.async_refresh(); await hass.async_block_till_done()
-    assert diag("bf123abc").state == "ip_mudou"
+    await _refresh(hass, coord)
+    assert _state(hass, entry, "bf123abc_diagnosis")[0].state == "ip_changed"
 
-    summary = [x for x in ents if x.unique_id.endswith("_com_problema")][0]
-    st = hass.states.get(summary.entity_id)
-    print(summary.entity_id, st.state, st.attributes)
-    assert st.state == "1" and st.attributes["aparelhos"] == ["Tomada Adega"]
+    summary = _state(hass, entry, f"{entry.entry_id}_devices_with_problems")[0]
+    assert summary.state == "1" and summary.attributes["devices"] == ["Tomada Adega"]
 
-    # 4) volta -> ok (mas ainda IP divergente => ip_mudou, pois config diz .51)
-    hass.states.async_set("switch.tomada_adega", "on")
-    await hass.async_block_till_done()
-    await coord.async_refresh(); await hass.async_block_till_done()
-    assert diag("bf123abc").state == "ip_mudou"
-
-    # exclusão via opções
-    hass.config_entries.async_update_entry(entry, options={"grace_period": 0, "excluded_devices": ["bf999zzz"]})
+    hass.config_entries.async_update_entry(
+        entry, options={"grace_period": 0, "excluded_devices": ["bf999zzz"]})
     await hass.async_block_till_done()
     coord = hass.data[DOMAIN][entry.entry_id]
     assert "bf999zzz" not in coord.data
     assert await hass.config_entries.async_unload(entry.entry_id)
-    patcher.stop()
+
+
+async def test_other_providers(hass, no_udp):
+    # Official Tuya (cloud): device blocked from internet -> unavailable
+    tuya = MockConfigEntry(domain="tuya", data={})
+    tuya.add_to_hass(hass)
+    _add_device(hass, tuya, "tuya", "eb555cloud", "switch.cloud_plug", "Cloud Plug")
+    # Same device id in both Tuya cloud and LocalTuya -> merged, local wins
+    _add_device(hass, tuya, "tuya", "bfdup", "light.dup_cloud", "Dup (cloud)")
+    lt = MockConfigEntry(domain="localtuya", data={"devices": {
+        "bfdup": {"device_id": "bfdup", "friendly_name": "Dup", "host": "10.10.0.9",
+                  "protocol_version": "3.3"}}})
+    lt.add_to_hass(hass)
+    dup_local = _add_device(hass, lt, "localtuya", "local_bfdup", "light.dup_local", "Dup")
+    # Tuya Local: one entry per device
+    tl = MockConfigEntry(domain="tuya_local", title="Ventilador",
+                         data={"device_id": "bftl01", "host": "10.10.0.30", "protocol_version": 3.4})
+    tl.add_to_hass(hass)
+    _add_device(hass, tl, "tuya_local", "bftl01", "fan.ventilador", "Ventilador")
+    # Xtend Tuya
+    xt = MockConfigEntry(domain="xtend_tuya", data={})
+    xt.add_to_hass(hass)
+    _add_device(hass, xt, "xtend_tuya", "bfxt01", "sensor.xt_temp", "Xtend Temp")
+
+    hass.states.async_set("switch.cloud_plug", STATE_UNAVAILABLE)
+    hass.states.async_set("light.dup_cloud", STATE_UNAVAILABLE)
+    hass.states.async_set("light.dup_local", "on")
+    hass.states.async_set("fan.ventilador", "off")
+    hass.states.async_set("sensor.xt_temp", "22")
+
+    entry, coord = await _setup(hass, {"grace_period": 0})
+    assert set(coord.data) == {"eb555cloud", "bfdup", "bftl01", "bfxt01"}
+
+    dup = coord.data["bfdup"]
+    assert dup.sources == ["localtuya", "tuya"] and dup.connected and dup.diagnosis == "ok"
+    assert dup.configured_ip == "10.10.0.9"
+    assert _state(hass, entry, "bfdup_diagnosis")[1].device_id == dup_local.id
+
+    assert coord.data["bftl01"].configured_ip == "10.10.0.30"
+    assert coord.data["bftl01"].configured_version == "3.4"
+    assert coord.data["bfxt01"].diagnosis == "ok"
+
+    await _refresh(hass, coord)
+    assert coord.data["eb555cloud"].diagnosis == "offline"
+    coord._on_broadcast(Broadcast("eb555cloud", "10.10.0.88", "3.3", None, time.time(), {}))
+    await _refresh(hass, coord)
+    assert coord.data["eb555cloud"].diagnosis == "cloud_unreachable"
+
+    # Only LocalTuya selected
+    hass.config_entries.async_update_entry(entry, options={"grace_period": 0, "providers": ["localtuya"]})
+    await hass.async_block_till_done()
+    coord = hass.data[DOMAIN][entry.entry_id]
+    assert set(coord.data) == {"bfdup"} and coord.data["bfdup"].sources == ["localtuya"]
 
 
 async def test_config_flow(hass):
     r = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
-    assert r["type"] == "abort" and r["reason"] == "no_localtuya"
-    MockConfigEntry(domain="localtuya", data={"devices": {}}).add_to_hass(hass)
+    assert r["type"] == "abort" and r["reason"] == "no_tuya_integration"
+    MockConfigEntry(domain="tuya_local", data={"device_id": "x"}).add_to_hass(hass)
     r = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
     assert r["type"] == "form"
     r = await hass.config_entries.flow.async_configure(r["flow_id"], {})

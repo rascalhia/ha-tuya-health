@@ -1,4 +1,4 @@
-"""Binary sensors: conexão local e problema."""
+"""Binary sensors: connection and problem."""
 
 from __future__ import annotations
 
@@ -30,24 +30,21 @@ async def async_setup_entry(
         known.update(new)
         entities = []
         for dev_id in new:
-            entities += [
-                LocalConnection(coordinator, dev_id),
-                Problem(coordinator, dev_id),
-            ]
+            entities += [Connection(coordinator, dev_id), Problem(coordinator, dev_id)]
         async_add_entities(entities)
 
     _add_new()
     entry.async_on_unload(coordinator.async_add_listener(_add_new))
 
 
-class LocalConnection(TuyaHealthEntity, BinarySensorEntity):
-    """On = LocalTuya conectado ao aparelho."""
+class Connection(TuyaHealthEntity, BinarySensorEntity):
+    """On = the Tuya integration can reach the device (entities available)."""
 
     _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
     _attr_entity_category = EntityCategory.DIAGNOSTIC
 
     def __init__(self, coordinator, dev_id):
-        super().__init__(coordinator, dev_id, "conexao_local")
+        super().__init__(coordinator, dev_id, "connection")
 
     @property
     def is_on(self) -> bool | None:
@@ -59,20 +56,21 @@ class LocalConnection(TuyaHealthEntity, BinarySensorEntity):
         if not d:
             return None
         return {
-            "entidades_disponiveis": d.available_entities,
-            "entidades_total": len(d.entity_ids),
-            "indisponivel_desde": d.unavailable_since.isoformat() if d.unavailable_since else None,
+            "sources": d.sources,
+            "available_entities": d.available_entities,
+            "total_entities": len(d.entity_ids),
+            "unavailable_since": d.unavailable_since.isoformat() if d.unavailable_since else None,
         }
 
 
 class Problem(TuyaHealthEntity, BinarySensorEntity):
-    """On = tem algo errado (já passou da carência)."""
+    """On = something is wrong (after the grace period)."""
 
     _attr_device_class = BinarySensorDeviceClass.PROBLEM
     _attr_entity_category = EntityCategory.DIAGNOSTIC
 
     def __init__(self, coordinator, dev_id):
-        super().__init__(coordinator, dev_id, "problema")
+        super().__init__(coordinator, dev_id, "problem")
 
     @property
     def is_on(self) -> bool | None:
@@ -81,4 +79,4 @@ class Problem(TuyaHealthEntity, BinarySensorEntity):
     @property
     def extra_state_attributes(self):
         d = self.device
-        return {"diagnostico": d.diagnosis} if d else None
+        return {"diagnosis": d.diagnosis} if d else None

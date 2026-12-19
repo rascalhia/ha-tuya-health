@@ -1,15 +1,23 @@
-"""Constantes da integração Tuya Health."""
+"""Constants for the Tuya Health integration."""
 
 from __future__ import annotations
 
 DOMAIN = "tuya_health"
-LOCALTUYA_DOMAIN = "localtuya"
 
 PLATFORMS = ["binary_sensor", "sensor"]
 
-# Opções
-CONF_BROADCAST_TIMEOUT = "broadcast_timeout"  # minutos sem broadcast para "sumiu da rede"
-CONF_GRACE_PERIOD = "grace_period"  # minutos indisponível antes de virar problema
+# Supported Tuya integrations (their HA domains)
+PROVIDER_LOCALTUYA = "localtuya"  # rospogrigio/localtuya and xZetsubou/hass-localtuya
+PROVIDER_TUYA_LOCAL = "tuya_local"  # make-all/tuya-local
+PROVIDER_XTEND_TUYA = "xtend_tuya"  # azerty9971/xtend_tuya
+PROVIDER_TUYA = "tuya"  # official Home Assistant integration (cloud)
+
+PROVIDERS = [PROVIDER_LOCALTUYA, PROVIDER_TUYA_LOCAL, PROVIDER_XTEND_TUYA, PROVIDER_TUYA]
+
+# Options
+CONF_PROVIDERS = "providers"
+CONF_BROADCAST_TIMEOUT = "broadcast_timeout"  # minutes without broadcast = gone from LAN
+CONF_GRACE_PERIOD = "grace_period"  # minutes unavailable before it is a problem
 CONF_EXCLUDED = "excluded_devices"
 
 DEFAULT_BROADCAST_TIMEOUT = 10
@@ -17,22 +25,23 @@ DEFAULT_GRACE_PERIOD = 3
 
 UPDATE_INTERVAL_SECONDS = 30
 
-# Portas de broadcast dos aparelhos Tuya
-UDP_PORT_PLAIN = 6666  # protocolo 3.1 (JSON puro)
-UDP_PORT_ENCRYPTED = 6667  # 3.3 / 3.4 (AES-ECB com chave fixa)
+# Tuya UDP broadcast ports
+UDP_PORT_PLAIN = 6666  # protocol 3.1 (plain JSON)
+UDP_PORT_ENCRYPTED = 6667  # 3.3 / 3.4 (AES-ECB with a fixed key)
 UDP_PORT_V35 = 7000  # 3.5 (AES-GCM)
 
-# Chave pública usada por TODOS os aparelhos Tuya para cifrar o broadcast UDP.
-# Não é segredo: é a mesma no tinytuya e no próprio LocalTuya.
+# Public key used by EVERY Tuya device to encrypt its UDP broadcast.
+# Not a secret: it is the same one used by tinytuya and LocalTuya.
 UDP_KEY_SEED = b"yGAdlopoPVldABfn"
 
-# Diagnósticos (valores do sensor enum)
+# Diagnoses (enum sensor values)
 DIAG_OK = "ok"
-DIAG_STARTING = "iniciando"
+DIAG_STARTING = "starting"
 DIAG_OFFLINE = "offline"
-DIAG_IP_CHANGED = "ip_mudou"
-DIAG_KEY_OR_PROTOCOL = "chave_ou_protocolo"
-DIAG_NO_ENTITIES = "sem_entidades"
+DIAG_IP_CHANGED = "ip_changed"
+DIAG_KEY_OR_PROTOCOL = "key_or_protocol"
+DIAG_CLOUD_UNREACHABLE = "cloud_unreachable"
+DIAG_NO_ENTITIES = "no_entities"
 
 DIAGNOSES = [
     DIAG_OK,
@@ -40,10 +49,17 @@ DIAGNOSES = [
     DIAG_OFFLINE,
     DIAG_IP_CHANGED,
     DIAG_KEY_OR_PROTOCOL,
+    DIAG_CLOUD_UNREACHABLE,
     DIAG_NO_ENTITIES,
 ]
 
-PROBLEM_DIAGNOSES = {DIAG_OFFLINE, DIAG_IP_CHANGED, DIAG_KEY_OR_PROTOCOL, DIAG_NO_ENTITIES}
+PROBLEM_DIAGNOSES = {
+    DIAG_OFFLINE,
+    DIAG_IP_CHANGED,
+    DIAG_KEY_OR_PROTOCOL,
+    DIAG_CLOUD_UNREACHABLE,
+    DIAG_NO_ENTITIES,
+}
 
 STORAGE_VERSION = 1
 STORAGE_KEY = f"{DOMAIN}.last_contact"

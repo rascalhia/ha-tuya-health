@@ -2,7 +2,10 @@
   "domain": "tuya_health",
   "name": "Tuya Health",
   "after_dependencies": [
-    "localtuya"
+    "localtuya",
+    "tuya",
+    "tuya_local",
+    "xtend_tuya"
   ],
   "codeowners": [
     "@rascalhia"

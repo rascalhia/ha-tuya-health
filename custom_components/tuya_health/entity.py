@@ -1,4 +1,4 @@
-"""Entidade base: pendura os sensores no mesmo aparelho do LocalTuya."""
+"""Base entity: attaches the sensors to the device created by the Tuya integration."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from .coordinator import TuyaDeviceHealth, TuyaHealthCoordinator
 
 
 class TuyaHealthEntity(CoordinatorEntity[TuyaHealthCoordinator]):
-    """Base por aparelho."""
+    """Per-device base entity."""
 
     _attr_has_entity_name = True
 
@@ -27,7 +27,7 @@ class TuyaHealthEntity(CoordinatorEntity[TuyaHealthCoordinator]):
         if dev.ha_device_id:
             device = dr.async_get(self.coordinator.hass).async_get(dev.ha_device_id)
             if device and device.identifiers:
-                # Reaproveita o aparelho que o LocalTuya criou
+                # Reuse the device created by the Tuya integration
                 return DeviceInfo(identifiers=set(device.identifiers))
         return DeviceInfo(
             identifiers={(DOMAIN, self.dev_id)},
@@ -41,6 +41,6 @@ class TuyaHealthEntity(CoordinatorEntity[TuyaHealthCoordinator]):
 
     @property
     def available(self) -> bool:
-        # Os sensores de saúde nunca ficam "indisponíveis": o ponto é
-        # justamente dizer quando o aparelho está.
+        # Health sensors never go "unavailable": their whole point is to
+        # report when the device is.
         return super().available and self.device is not None

@@ -2,82 +2,104 @@
 
 [![Validate](https://github.com/rascalhia/ha-tuya-health/actions/workflows/validate.yml/badge.svg)](https://github.com/rascalhia/ha-tuya-health/actions/workflows/validate.yml)
 
-Integração para o Home Assistant que vigia a saúde dos aparelhos Tuya Wi-Fi controlados pelo **LocalTuya**. Serve principalmente quando os aparelhos estão bloqueados da internet no firewall.
+A Home Assistant integration that tracks the health of your **Tuya Wi-Fi devices**. It is especially useful when the devices are blocked from the internet at the firewall and controlled locally.
 
-Os aparelhos são descobertos sozinhos: a integração lê a configuração do LocalTuya. Não é preciso cadastrar nada.
+It works with these integrations, alone or together:
 
-## Como funciona
+| Integration | Domain | Kind |
+|---|---|---|
+| [LocalTuya](https://github.com/rospogrigio/localtuya) / [hass-localtuya](https://github.com/xZetsubou/hass-localtuya) | `localtuya` | local |
+| [Tuya Local](https://github.com/make-all/tuya-local) | `tuya_local` | local |
+| [Xtend Tuya](https://github.com/azerty9971/xtend_tuya) | `xtend_tuya` | cloud |
+| [Tuya (official)](https://www.home-assistant.io/integrations/tuya/) | `tuya` | cloud |
 
-A integração cruza três fontes, sem nunca abrir conexão com os aparelhos (a porta 6668 continua só com o LocalTuya):
+Devices are discovered automatically from those integrations. You don't need to list them yourself. If the same device appears in more than one integration, it is merged into one record, and the local integration's data takes priority.
 
-1. **Configuração do LocalTuya**: IP e versão de protocolo cadastrados.
-2. **Estado das entidades do LocalTuya**: se todas estão `unavailable`, a conexão local caiu.
-3. **Broadcast UDP** (portas 6666, 6667 e 7000): todo aparelho Tuya anuncia `gwId`, IP e versão na rede a cada poucos segundos. A integração só escuta, com `SO_REUSEPORT`, e convive com o LocalTuya.
+## How it works
 
-## Diagnóstico
+Tuya Health never opens a connection to your devices. Port 6668 stays with your local integration. It cross-checks three sources:
 
-| Conexão LocalTuya | Broadcast | IP do broadcast | Diagnóstico |
+1. **Integration data:** the IP and protocol version configured in LocalTuya or Tuya Local. The cloud integrations don't provide these.
+2. **Entity states:** if all of a device's entities from that integration are `unavailable`, the integration lost the device.
+3. **UDP broadcasts** on ports 6666, 6667 and 7000: every Tuya device announces its `gwId`, IP and version on the LAN every few seconds, for protocols 3.1 through 3.5. Tuya Health only listens, using `SO_REUSEPORT`, so it coexists with LocalTuya.
+
+## Diagnosis
+
+| Integration status | Broadcast | Broadcast IP | Diagnosis |
 |---|---|---|---|
-| conectado | — | igual ou sem broadcast | `ok` |
-| conectado | sim | diferente do cadastrado | `ip_mudou` (aviso antes de cair) |
-| caiu | sim | diferente | `ip_mudou` |
-| caiu | sim | igual | `chave_ou_protocolo` (local key trocada ou versão errada) |
-| caiu | não | — | `offline` |
-| sem entidades ativas | — | — | `sem_entidades` |
+| connected | — | same, or no broadcast | `ok` |
+| connected | yes | different from configured | `ip_changed` (early warning) |
+| lost | yes | different | `ip_changed` |
+| lost (local integration) | yes | same | `key_or_protocol` (local key changed or wrong version) |
+| lost (cloud integration only) | yes | — | `cloud_unreachable` (device is on the LAN, the cloud path is broken) |
+| lost | no | — | `offline` |
+| no enabled entities | — | — | `no_entities` |
 
-Uma queda só vira problema depois da **carência** (padrão: 3 min). Nos primeiros minutos depois de o HA iniciar, o diagnóstico é `iniciando`.
+A device only counts as having a problem after the **grace period** (default: 3 min). For the first few minutes after Home Assistant starts, the diagnosis is `starting`.
 
-## Entidades
+## Entities
 
-Os sensores de cada aparelho entram **no mesmo dispositivo que o LocalTuya criou**, na seção Diagnóstico:
+The per-device sensors are attached to **the device created by the Tuya integration**, under Diagnostic:
 
-- `binary_sensor.<aparelho>_conexao_local` (conectividade)
-- `binary_sensor.<aparelho>_problema_de_conexao` (problema; atributo `diagnostico`)
-- `sensor.<aparelho>_diagnostico_de_conexao` (enum; atributos com IP cadastrado e IP do broadcast, versão cadastrada e versão do broadcast, e `versao_divergente`)
-- `sensor.<aparelho>_ultimo_contato` (timestamp; sobrevive a reinícios)
-- `sensor.<aparelho>_ip`
-- `sensor.<aparelho>_ultimo_broadcast` (desativado por padrão: muda a cada ~5 s)
+| Entity | Description |
+|---|---|
+| Connection | `connectivity` binary sensor; attributes `sources`, `available_entities`, `unavailable_since` |
+| Connection problem | `problem` binary sensor; attribute `diagnosis` |
+| Connection diagnosis | enum sensor; attributes `configured_ip`, `broadcast_ip`, `configured_version`, `broadcast_version`, `version_mismatch`, `sources` |
+| Last contact | timestamp (integration connected or broadcast seen); kept across restarts |
+| IP | broadcast IP, falling back to the configured IP |
+| Last broadcast | timestamp; disabled by default because it changes every ~5 s |
 
-E dois sensores de resumo no dispositivo "Tuya Health":
+There are also two summary sensors on the "Tuya Health" device:
 
-- `sensor.tuya_health_aparelhos_com_problema`: quantidade, com os atributos `aparelhos` (nomes) e `detalhes` (lista com nome, diagnóstico, IPs e último contato), além das portas UDP que abriram ou falharam.
-- `sensor.tuya_health_aparelhos_monitorados`
+- **Devices with problems** (`sensor.tuya_health_devices_with_problems`): a count, with the attributes `devices` (names) and `details` (name, diagnosis, sources, IPs, last contact), plus `udp_ports_ok` / `udp_ports_failed`.
+- **Monitored devices** (`sensor.tuya_health_monitored_devices`): a count, with `connected`, `broadcasting`, `by_source` and `providers`.
 
-> Os entity_ids saem no idioma do HA no momento da criação. Confira o nome real em Configurações → Entidades.
+> Entity IDs are generated in your Home Assistant language when the entities are first created. Check the real IDs under Settings → Entities.
 
-## Instalação
+## Installation
 
-1. HACS → Repositórios personalizados → `https://github.com/rascalhia/ha-tuya-health`, categoria **Integração**. Outra opção é copiar `custom_components/tuya_health` para o `/config/custom_components/`.
-2. Reinicie o HA.
-3. Configurações → Dispositivos e serviços → Adicionar integração → **Tuya Health**.
-4. Nas opções, ajuste a carência e o tempo sem broadcast, e marque os aparelhos que devem ser ignorados (os que dormem por bateria, por exemplo).
+1. HACS → Custom repositories → `https://github.com/rascalhia/ha-tuya-health`, category **Integration**. Alternatively, copy `custom_components/tuya_health` into `/config/custom_components/`.
+2. Restart Home Assistant.
+3. Settings → Devices & services → Add integration → **Tuya Health**.
 
-## No relatório das 19h
+### Options
 
-Trecho para colar na mensagem da automação "Alerta - Baterias e Zigbee":
+- **Integrations to monitor:** defaults to every supported integration that is installed.
+- **Grace period:** minutes a device may be unavailable before it is flagged.
+- **Broadcast timeout:** minutes without a broadcast before a device is considered gone from the LAN.
+- **Ignored devices:** for example, battery devices that sleep and don't broadcast.
+
+## Daily report example
+
+A message template that lists the devices with problems:
 
 ```jinja
-{%- set tuya = state_attr('sensor.tuya_health_aparelhos_com_problema', 'detalhes') or [] %}
-{%- set rotulo = {'offline': 'offline', 'ip_mudou': 'IP mudou', 'chave_ou_protocolo': 'local key/protocolo', 'sem_entidades': 'sem entidades'} %}
+{%- set tuya = state_attr('sensor.tuya_health_devices_with_problems', 'details') or [] %}
+{%- set label = {'offline': 'offline', 'ip_changed': 'IP changed', 'key_or_protocol': 'local key/protocol', 'cloud_unreachable': 'cloud unreachable', 'no_entities': 'no entities'} %}
 {%- if tuya | count > 0 %}
-📶 Tuya Wi-Fi com problema:
+📶 Tuya Wi-Fi devices with problems:
 {%- for d in tuya %}
-- {{ d.nome }}: {{ rotulo.get(d.diagnostico, d.diagnostico) }}
+- {{ d.name }}: {{ label.get(d.diagnosis, d.diagnosis) }}
 {%- endfor %}
 {%- endif %}
 ```
 
-E, se quiser, uma condição para incluir essa parte só quando houver problema:
+To include that section only when something is wrong:
 
 ```yaml
 condition: numeric_state
-entity_id: sensor.tuya_health_aparelhos_com_problema
+entity_id: sensor.tuya_health_devices_with_problems
 above: 0
 ```
 
-## Testes
+## Development
 
 ```bash
 pip install pytest-homeassistant-custom-component
 pytest tests
 ```
+
+## License
+
+MIT

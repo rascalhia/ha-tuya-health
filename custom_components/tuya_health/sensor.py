@@ -1,4 +1,4 @@
-"""Sensores por aparelho + resumo geral."""
+"""Per-device sensors plus summary sensors."""
 
 from __future__ import annotations
 
@@ -49,7 +49,7 @@ class Diagnosis(TuyaHealthEntity, SensorEntity):
     _attr_entity_category = EntityCategory.DIAGNOSTIC
 
     def __init__(self, coordinator, dev_id):
-        super().__init__(coordinator, dev_id, "diagnostico")
+        super().__init__(coordinator, dev_id, "diagnosis")
 
     @property
     def native_value(self):
@@ -61,12 +61,13 @@ class Diagnosis(TuyaHealthEntity, SensorEntity):
         if not d:
             return None
         return {
-            "device_id_tuya": d.dev_id,
-            "ip_configurado": d.configured_ip,
-            "ip_broadcast": d.broadcast_ip,
-            "versao_configurada": d.configured_version,
-            "versao_broadcast": d.broadcast_version,
-            "versao_divergente": bool(
+            "tuya_device_id": d.dev_id,
+            "sources": d.sources,
+            "configured_ip": d.configured_ip,
+            "broadcast_ip": d.broadcast_ip,
+            "configured_version": d.configured_version,
+            "broadcast_version": d.broadcast_version,
+            "version_mismatch": bool(
                 d.configured_version
                 and d.broadcast_version
                 and d.configured_version != d.broadcast_version
@@ -75,13 +76,13 @@ class Diagnosis(TuyaHealthEntity, SensorEntity):
 
 
 class LastContact(TuyaHealthEntity, SensorEntity):
-    """Última vez que o aparelho deu sinal (conexão ativa ou broadcast)."""
+    """Last sign of life (integration connected or UDP broadcast)."""
 
     _attr_device_class = SensorDeviceClass.TIMESTAMP
     _attr_entity_category = EntityCategory.DIAGNOSTIC
 
     def __init__(self, coordinator, dev_id):
-        super().__init__(coordinator, dev_id, "ultimo_contato")
+        super().__init__(coordinator, dev_id, "last_contact")
 
     @property
     def native_value(self):
@@ -91,10 +92,10 @@ class LastContact(TuyaHealthEntity, SensorEntity):
 class LastBroadcast(TuyaHealthEntity, SensorEntity):
     _attr_device_class = SensorDeviceClass.TIMESTAMP
     _attr_entity_category = EntityCategory.DIAGNOSTIC
-    _attr_entity_registry_enabled_default = False  # muda a cada ~5 s; ligue se quiser
+    _attr_entity_registry_enabled_default = False  # changes every ~5 s
 
     def __init__(self, coordinator, dev_id):
-        super().__init__(coordinator, dev_id, "ultimo_broadcast")
+        super().__init__(coordinator, dev_id, "last_broadcast")
 
     @property
     def native_value(self):
@@ -115,7 +116,7 @@ class IpAddress(TuyaHealthEntity, SensorEntity):
         return d.broadcast_ip or d.configured_ip
 
 
-# --------------------------------------------------------------------- resumo
+# -------------------------------------------------------------------- summary
 class _HubEntity(CoordinatorEntity[TuyaHealthCoordinator], SensorEntity):
     _attr_has_entity_name = True
 
@@ -126,19 +127,19 @@ class _HubEntity(CoordinatorEntity[TuyaHealthCoordinator], SensorEntity):
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, coordinator.entry.entry_id)},
             name="Tuya Health",
-            manufacturer="Rafael",
-            model="Monitor LocalTuya",
+            manufacturer="Tuya Health",
+            model="Tuya device monitor",
         )
 
 
 class ProblemSummary(_HubEntity):
-    """Quantos aparelhos estão com problema — é o que entra no relatório."""
+    """How many devices have a problem; meant for daily reports."""
 
     _attr_icon = "mdi:wifi-alert"
-    _attr_native_unit_of_measurement = "aparelhos"
+    _attr_native_unit_of_measurement = "devices"
 
     def __init__(self, coordinator):
-        super().__init__(coordinator, "com_problema")
+        super().__init__(coordinator, "devices_with_problems")
 
     @property
     def native_value(self):
@@ -148,29 +149,30 @@ class ProblemSummary(_HubEntity):
     def extra_state_attributes(self):
         problems = [d for d in (self.coordinator.data or {}).values() if d.problem]
         return {
-            "aparelhos": [d.name for d in problems],
-            "detalhes": [
+            "devices": [d.name for d in problems],
+            "details": [
                 {
-                    "nome": d.name,
-                    "diagnostico": d.diagnosis,
-                    "ip_configurado": d.configured_ip,
-                    "ip_broadcast": d.broadcast_ip,
-                    "ultimo_contato": d.last_contact.isoformat() if d.last_contact else None,
+                    "name": d.name,
+                    "diagnosis": d.diagnosis,
+                    "sources": d.sources,
+                    "configured_ip": d.configured_ip,
+                    "broadcast_ip": d.broadcast_ip,
+                    "last_contact": d.last_contact.isoformat() if d.last_contact else None,
                 }
                 for d in problems
             ],
-            "udp_portas_ok": self.coordinator.listener.ports_ok,
-            "udp_portas_falha": self.coordinator.listener.ports_failed,
+            "udp_ports_ok": self.coordinator.listener.ports_ok,
+            "udp_ports_failed": self.coordinator.listener.ports_failed,
         }
 
 
 class DeviceCount(_HubEntity):
     _attr_icon = "mdi:wifi-check"
-    _attr_native_unit_of_measurement = "aparelhos"
+    _attr_native_unit_of_measurement = "devices"
     _attr_entity_category = EntityCategory.DIAGNOSTIC
 
     def __init__(self, coordinator):
-        super().__init__(coordinator, "monitorados")
+        super().__init__(coordinator, "monitored_devices")
 
     @property
     def native_value(self):
@@ -179,7 +181,13 @@ class DeviceCount(_HubEntity):
     @property
     def extra_state_attributes(self):
         data = self.coordinator.data or {}
+        by_source: dict[str, int] = {}
+        for d in data.values():
+            for s in d.sources:
+                by_source[s] = by_source.get(s, 0) + 1
         return {
-            "conectados": sum(1 for d in data.values() if d.connected),
-            "anunciando_na_rede": sum(1 for d in data.values() if d.broadcast_ip),
+            "connected": sum(1 for d in data.values() if d.connected),
+            "broadcasting": sum(1 for d in data.values() if d.broadcast_ip),
+            "by_source": by_source,
+            "providers": self.coordinator.providers,
         }

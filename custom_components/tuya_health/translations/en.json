@@ -3,12 +3,12 @@
     "step": {
       "user": {
         "title": "Tuya Health",
-        "description": "Monitors the health of LocalTuya Wi-Fi devices: local connection, last contact and IP. Devices are discovered automatically."
+        "description": "Monitors the health of your Tuya Wi-Fi devices: connection, last contact and IP. Devices are discovered automatically.\n\nTuya integrations found: {found}"
       }
     },
     "abort": {
       "already_configured": "Tuya Health is already configured.",
-      "no_localtuya": "No LocalTuya configuration found."
+      "no_tuya_integration": "No supported Tuya integration found (LocalTuya, Tuya Local, Xtend Tuya or Tuya)."
     }
   },
   "options": {
@@ -16,8 +16,9 @@
       "init": {
         "title": "Tuya Health options",
         "data": {
+          "providers": "Integrations to monitor",
           "grace_period": "Grace period before flagging a problem",
-          "broadcast_timeout": "Time without broadcast before a device is considered gone",
+          "broadcast_timeout": "Time without broadcast before a device is considered gone from the LAN",
           "excluded_devices": "Ignored devices (e.g. battery devices that sleep)"
         }
       }
@@ -25,38 +26,39 @@
   },
   "entity": {
     "binary_sensor": {
-      "conexao_local": {
-        "name": "Local connection"
+      "connection": {
+        "name": "Connection"
       },
-      "problema": {
+      "problem": {
         "name": "Connection problem"
       }
     },
     "sensor": {
-      "diagnostico": {
+      "diagnosis": {
         "name": "Connection diagnosis",
         "state": {
           "ok": "OK",
-          "iniciando": "Starting",
+          "starting": "Starting",
           "offline": "Offline",
-          "ip_mudou": "IP changed",
-          "chave_ou_protocolo": "Local key or protocol",
-          "sem_entidades": "No entities"
+          "ip_changed": "IP changed",
+          "key_or_protocol": "Local key or protocol",
+          "cloud_unreachable": "Cloud unreachable",
+          "no_entities": "No entities"
         }
       },
-      "ultimo_contato": {
+      "last_contact": {
         "name": "Last contact"
       },
-      "ultimo_broadcast": {
+      "last_broadcast": {
         "name": "Last broadcast"
       },
       "ip": {
         "name": "IP"
       },
-      "com_problema": {
+      "devices_with_problems": {
         "name": "Devices with problems"
       },
-      "monitorados": {
+      "monitored_devices": {
         "name": "Monitored devices"
       }
     }

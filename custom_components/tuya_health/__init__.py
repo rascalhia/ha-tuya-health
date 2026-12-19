@@ -1,4 +1,4 @@
-"""Tuya Health — saúde dos aparelhos Tuya Wi-Fi controlados pelo LocalTuya."""
+"""Tuya Health: health monitoring for Tuya Wi-Fi devices in Home Assistant."""
 
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(_options_updated))
 
-    # O LocalTuya pode subir depois de nós: refaz a leitura quando o HA terminar de iniciar
+    # Tuya integrations may load after us: re-read once HA has finished starting
     if hass.state is not CoreState.running:
         async def _on_started(_event) -> None:
             await coordinator.async_request_refresh()

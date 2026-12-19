@@ -1,4 +1,4 @@
-"""Config flow: instância única; opções para limites e exclusões."""
+"""Config flow: single instance; options for providers, thresholds and exclusions."""
 
 from __future__ import annotations
 
@@ -14,11 +14,20 @@ from .const import (
     CONF_BROADCAST_TIMEOUT,
     CONF_EXCLUDED,
     CONF_GRACE_PERIOD,
+    CONF_PROVIDERS,
     DEFAULT_BROADCAST_TIMEOUT,
     DEFAULT_GRACE_PERIOD,
     DOMAIN,
-    LOCALTUYA_DOMAIN,
+    PROVIDERS,
 )
+from .providers import discover, installed_providers
+
+PROVIDER_LABELS = {
+    "localtuya": "LocalTuya",
+    "tuya_local": "Tuya Local",
+    "xtend_tuya": "Xtend Tuya",
+    "tuya": "Tuya (official)",
+}
 
 
 class TuyaHealthConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
@@ -28,12 +37,17 @@ class TuyaHealthConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         await self.async_set_unique_id(DOMAIN)
         self._abort_if_unique_id_configured()
 
-        if not self.hass.config_entries.async_entries(LOCALTUYA_DOMAIN):
-            return self.async_abort(reason="no_localtuya")
+        if not installed_providers(self.hass):
+            return self.async_abort(reason="no_tuya_integration")
 
         if user_input is not None:
             return self.async_create_entry(title="Tuya Health", data={})
-        return self.async_show_form(step_id="user")
+        return self.async_show_form(
+            step_id="user",
+            description_placeholders={
+                "found": ", ".join(PROVIDER_LABELS[p] for p in installed_providers(self.hass))
+            },
+        )
 
     @staticmethod
     @callback
@@ -46,16 +60,27 @@ class TuyaHealthOptionsFlow(config_entries.OptionsFlow):
         if user_input is not None:
             return self.async_create_entry(title="", data=user_input)
 
-        devices: dict[str, str] = {}
-        for entry in self.hass.config_entries.async_entries(LOCALTUYA_DOMAIN):
-            raw = entry.data.get("devices")
-            if isinstance(raw, dict):
-                for dev_id, conf in raw.items():
-                    devices[dev_id] = conf.get("friendly_name") or dev_id
-
+        installed = installed_providers(self.hass)
         opts = self.config_entry.options
+        chosen = [p for p in opts.get(CONF_PROVIDERS, installed) if p in PROVIDERS]
+
+        devices: dict[str, str] = {}
+        for dev in discover(self.hass, installed):
+            label = f"{dev.name} ({PROVIDER_LABELS.get(dev.provider, dev.provider)})"
+            devices.setdefault(dev.dev_id, label)
+
         schema = vol.Schema(
             {
+                vol.Required(CONF_PROVIDERS, default=chosen): selector.SelectSelector(
+                    selector.SelectSelectorConfig(
+                        options=[
+                            selector.SelectOptionDict(value=p, label=PROVIDER_LABELS[p])
+                            for p in installed
+                        ],
+                        multiple=True,
+                        mode="list",
+                    )
+                ),
                 vol.Required(
                     CONF_GRACE_PERIOD,
                     default=opts.get(CONF_GRACE_PERIOD, DEFAULT_GRACE_PERIOD),
