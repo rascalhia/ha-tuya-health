@@ -20,6 +20,7 @@ CONF_BROADCAST_TIMEOUT = "broadcast_timeout"  # minutes without broadcast = gone
 CONF_GRACE_PERIOD = "grace_period"  # minutes unavailable before it is a problem
 CONF_EXCLUDED = "excluded_devices"
 CONF_BATTERY_DEVICES = "battery_devices"  # force battery mode on these devices
+CONF_CONTACT_SENSOR = "last_contact_sensor"  # create the "Last contact" timestamp sensors
 CONF_CONTACT_INTERVAL = "contact_interval"  # minutes between "last contact" updates
 CONF_BATTERY_TIMEOUT = "battery_timeout"  # hours without any report for battery devices
 
@@ -27,6 +28,7 @@ DEFAULT_BROADCAST_TIMEOUT = 10
 DEFAULT_GRACE_PERIOD = 3
 DEFAULT_BATTERY_TIMEOUT = 24
 DEFAULT_CONTACT_INTERVAL = 15
+DEFAULT_CONTACT_SENSOR = False
 
 UPDATE_INTERVAL_SECONDS = 30
 

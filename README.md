@@ -53,16 +53,16 @@ The per-device sensors are attached to **the device created by the Tuya integrat
 
 | Entity | Description |
 |---|---|
-| Connection | `connectivity` binary sensor; attributes `sources`, `available_entities`, `unavailable_since` |
+| Connection | `connectivity` binary sensor; attributes `sources`, `available_entities`, `unavailable_since` and `last_seen` (when the integration last reached the device; empty while connected, so it only changes when the connection drops or comes back) |
 | Connection problem | `problem` binary sensor; attribute `diagnosis` |
 | Connection diagnosis | enum sensor; attributes `battery_powered`, `last_report`, `configured_ip`, `broadcast_ip`, `configured_version`, `broadcast_version`, `version_mismatch`, `sources` |
-| Last contact | timestamp (integration connected or broadcast seen); kept across restarts. While connected it moves at most once per *last contact update interval* (default: 15 min) to keep the recorder small; it moves right away when the connection drops or comes back |
+| Last contact | **optional, off by default** (see options). Timestamp of the last sign of life (integration connected or broadcast seen); kept across restarts. While connected it moves at most once per *update interval* (default: 15 min); it moves right away when the connection drops or comes back |
 | IP | broadcast IP, falling back to the configured IP; only created once the device has a known IP |
 | Last broadcast | timestamp; disabled by default because it changes every ~5 s and would fill the recorder |
 
 There are also two summary sensors on the "Tuya Health" device:
 
-- **Devices with problems** (`sensor.tuya_health_devices_with_problems`): a count, with the attributes `devices` (names) and `details` (name, diagnosis, sources, IPs, last contact), plus `udp_ports_ok` / `udp_ports_failed`.
+- **Devices with problems** (`sensor.tuya_health_devices_with_problems`): a count, with the attributes `devices` (names) and `details` (name, diagnosis, sources, IPs, last seen), plus `udp_ports_ok` / `udp_ports_failed`.
 - **Monitored devices** (`sensor.tuya_health_monitored_devices`): a count, with `connected`, `broadcasting`, `battery_powered`, `by_source` and `providers`.
 
 > Entity IDs are generated in your Home Assistant language when the entities are first created. Check the real IDs under Settings → Entities.
@@ -78,7 +78,8 @@ There are also two summary sensors on the "Tuya Health" device:
 - **Integrations to monitor:** defaults to every supported integration that is installed.
 - **Grace period:** minutes a device may be unavailable before it is flagged.
 - **Broadcast timeout:** minutes without a broadcast before a device is considered gone from the LAN.
-- **Last contact update interval:** how often *Last contact* may move while a device is connected.
+- **Create last contact sensors:** off by default, because a timestamp sensor writes to the recorder. Without it, `last_seen` on the *Connection* sensor still tells when a device was last reached. Turning it off doesn't delete existing sensors: Home Assistant shows them as no longer provided, and you can remove them by hand.
+- **Last contact sensor update interval:** how often *Last contact* may move while a device is connected.
 - **Battery timeout:** hours a battery device may stay silent before it is `stale`.
 - **Treat as battery powered:** devices to handle as battery devices, besides the auto-detected ones.
 - **Ignored devices:** devices you don't want to monitor at all.

@@ -60,6 +60,9 @@ class Connection(TuyaHealthEntity, BinarySensorEntity):
             "available_entities": d.available_entities,
             "total_entities": len(d.entity_ids),
             "unavailable_since": d.unavailable_since.isoformat() if d.unavailable_since else None,
+            # Only set while the device is unreachable, so it doesn't add
+            # recorder writes while everything is fine.
+            "last_seen": d.last_seen.isoformat() if d.last_seen else None,
         }
 
 

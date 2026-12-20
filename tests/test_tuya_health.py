@@ -1,4 +1,5 @@
 import json
+from datetime import datetime, timezone
 import time
 
 import pytest
@@ -17,7 +18,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 from custom_components.tuya_health.udp import UDP_KEY, Broadcast, decode_packet
 from custom_components.tuya_health.const import DOMAIN
 
-PAYLOAD = {"ip": "10.10.0.51", "gwId": "bf123abc", "active": 2, "ability": 0,
+PAYLOAD = {"ip": "192.0.2.51", "gwId": "bf123abc", "active": 2, "ability": 0,
            "mode": 0, "encrypt": True, "productKey": "keyxyz", "version": "3.3"}
 
 
@@ -49,7 +50,7 @@ def test_decode_v33():
 def test_decode_v31_plain():
     raw = json.dumps(PAYLOAD).encode()
     head = struct.pack(">IIII", 0x55AA, 0, 0x13, len(raw) + 8)
-    assert decode_packet(head + raw + b"\0\0\0\0" + struct.pack(">I", 0xAA55))["ip"] == "10.10.0.51"
+    assert decode_packet(head + raw + b"\0\0\0\0" + struct.pack(">I", 0xAA55))["ip"] == "192.0.2.51"
 
 
 def test_decode_v35():
@@ -103,39 +104,39 @@ def no_udp():
 
 async def test_localtuya_flow(hass, no_udp):
     lt = MockConfigEntry(domain="localtuya", data={"devices": {
-        "bf123abc": {"device_id": "bf123abc", "friendly_name": "Tomada Adega",
-                     "host": "10.10.0.51", "local_key": "x", "protocol_version": "3.3"},
-        "bf999zzz": {"device_id": "bf999zzz", "friendly_name": "Lampada Varanda",
-                     "host": "10.10.0.60", "local_key": "y", "protocol_version": "3.3"},
+        "bf123abc": {"device_id": "bf123abc", "friendly_name": "Kitchen Plug",
+                     "host": "192.0.2.51", "local_key": "x", "protocol_version": "3.3"},
+        "bf999zzz": {"device_id": "bf999zzz", "friendly_name": "Porch Lamp",
+                     "host": "192.0.2.60", "local_key": "y", "protocol_version": "3.3"},
     }})
     lt.add_to_hass(hass)
-    adega = _add_device(hass, lt, "localtuya", "local_bf123abc", "switch.tomada_adega", "Tomada Adega")
-    _add_device(hass, lt, "localtuya", "local_bf999zzz", "light.lampada_varanda", "Lampada Varanda")
-    hass.states.async_set("switch.tomada_adega", "on")
-    hass.states.async_set("light.lampada_varanda", "off")
+    kitchen = _add_device(hass, lt, "localtuya", "local_bf123abc", "switch.kitchen_plug", "Kitchen Plug")
+    _add_device(hass, lt, "localtuya", "local_bf999zzz", "light.porch_lamp", "Porch Lamp")
+    hass.states.async_set("switch.kitchen_plug", "on")
+    hass.states.async_set("light.porch_lamp", "off")
 
     entry, coord = await _setup(hass, {"grace_period": 0})
 
     st, e = _state(hass, entry, "bf123abc_diagnosis")
-    assert e.device_id == adega.id  # attached to the LocalTuya device
+    assert e.device_id == kitchen.id  # attached to the LocalTuya device
     assert st.state == "ok"
 
-    hass.states.async_set("switch.tomada_adega", STATE_UNAVAILABLE)
+    hass.states.async_set("switch.kitchen_plug", STATE_UNAVAILABLE)
     await _refresh(hass, coord)
     assert _state(hass, entry, "bf123abc_diagnosis")[0].state == "offline"
 
-    coord._on_broadcast(Broadcast("bf123abc", "10.10.0.51", "3.4", None, time.time(), {}))
+    coord._on_broadcast(Broadcast("bf123abc", "192.0.2.51", "3.4", None, time.time(), {}))
     await _refresh(hass, coord)
     st = _state(hass, entry, "bf123abc_diagnosis")[0]
     assert st.state == "key_or_protocol"
     assert st.attributes["version_mismatch"] is True
 
-    coord._on_broadcast(Broadcast("bf123abc", "10.10.0.77", "3.3", None, time.time(), {}))
+    coord._on_broadcast(Broadcast("bf123abc", "192.0.2.77", "3.3", None, time.time(), {}))
     await _refresh(hass, coord)
     assert _state(hass, entry, "bf123abc_diagnosis")[0].state == "ip_changed"
 
     summary = _state(hass, entry, f"{entry.entry_id}_devices_with_problems")[0]
-    assert summary.state == "1" and summary.attributes["devices"] == ["Tomada Adega"]
+    assert summary.state == "1" and summary.attributes["devices"] == ["Kitchen Plug"]
 
     hass.config_entries.async_update_entry(
         entry, options={"grace_period": 0, "excluded_devices": ["bf999zzz"]})
@@ -153,15 +154,15 @@ async def test_other_providers(hass, no_udp):
     # Same device id in both Tuya cloud and LocalTuya -> merged, local wins
     _add_device(hass, tuya, "tuya", "bfdup", "light.dup_cloud", "Dup (cloud)")
     lt = MockConfigEntry(domain="localtuya", data={"devices": {
-        "bfdup": {"device_id": "bfdup", "friendly_name": "Dup", "host": "10.10.0.9",
+        "bfdup": {"device_id": "bfdup", "friendly_name": "Dup", "host": "192.0.2.9",
                   "protocol_version": "3.3"}}})
     lt.add_to_hass(hass)
     dup_local = _add_device(hass, lt, "localtuya", "local_bfdup", "light.dup_local", "Dup")
     # Tuya Local: one entry per device
-    tl = MockConfigEntry(domain="tuya_local", title="Ventilador",
-                         data={"device_id": "bftl01", "host": "10.10.0.30", "protocol_version": 3.4})
+    tl = MockConfigEntry(domain="tuya_local", title="Desk Fan",
+                         data={"device_id": "bftl01", "host": "192.0.2.30", "protocol_version": 3.4})
     tl.add_to_hass(hass)
-    _add_device(hass, tl, "tuya_local", "bftl01", "fan.ventilador", "Ventilador")
+    _add_device(hass, tl, "tuya_local", "bftl01", "fan.desk_fan", "Desk Fan")
     # Xtend Tuya
     xt = MockConfigEntry(domain="xtend_tuya", data={})
     xt.add_to_hass(hass)
@@ -170,7 +171,7 @@ async def test_other_providers(hass, no_udp):
     hass.states.async_set("switch.cloud_plug", STATE_UNAVAILABLE)
     hass.states.async_set("light.dup_cloud", STATE_UNAVAILABLE)
     hass.states.async_set("light.dup_local", "on")
-    hass.states.async_set("fan.ventilador", "off")
+    hass.states.async_set("fan.desk_fan", "off")
     hass.states.async_set("sensor.xt_temp", "22")
 
     entry, coord = await _setup(hass, {"grace_period": 0})
@@ -178,16 +179,16 @@ async def test_other_providers(hass, no_udp):
 
     dup = coord.data["bfdup"]
     assert dup.sources == ["localtuya", "tuya"] and dup.connected and dup.diagnosis == "ok"
-    assert dup.configured_ip == "10.10.0.9"
+    assert dup.configured_ip == "192.0.2.9"
     assert _state(hass, entry, "bfdup_diagnosis")[1].device_id == dup_local.id
 
-    assert coord.data["bftl01"].configured_ip == "10.10.0.30"
+    assert coord.data["bftl01"].configured_ip == "192.0.2.30"
     assert coord.data["bftl01"].configured_version == "3.4"
     assert coord.data["bfxt01"].diagnosis == "ok"
 
     await _refresh(hass, coord)
     assert coord.data["eb555cloud"].diagnosis == "offline"
-    coord._on_broadcast(Broadcast("eb555cloud", "10.10.0.88", "3.3", None, time.time(), {}))
+    coord._on_broadcast(Broadcast("eb555cloud", "192.0.2.88", "3.3", None, time.time(), {}))
     await _refresh(hass, coord)
     assert coord.data["eb555cloud"].diagnosis == "cloud_unreachable"
 
@@ -211,33 +212,33 @@ async def test_config_flow(hass):
 async def test_no_forked_devices(hass, no_udp):
     """Our entities link to the Tuya device; our entry owns only the hub device."""
     lt = MockConfigEntry(domain="localtuya", data={"devices": {
-        "bf1": {"device_id": "bf1", "friendly_name": "Tomada", "host": "1.1.1.1"}}})
+        "bf1": {"device_id": "bf1", "friendly_name": "Plug One", "host": "192.0.2.1"}}})
     lt.add_to_hass(hass)
-    tomada = _add_device(hass, lt, "localtuya", "local_bf1", "switch.tomada", "Tomada")
-    hass.states.async_set("switch.tomada", "on")
+    plug_one = _add_device(hass, lt, "localtuya", "local_bf1", "switch.plug_one", "Plug One")
+    hass.states.async_set("switch.plug_one", "on")
     entry, _ = await _setup(hass, {})
 
     ours = dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)
     assert [d.name for d in ours] == ["Tuya Health"]
-    assert tomada.id not in {d.id for d in ours}
-    assert _state(hass, entry, "bf1_diagnosis")[1].device_id == tomada.id
+    assert plug_one.id not in {d.id for d in ours}
+    assert _state(hass, entry, "bf1_diagnosis")[1].device_id == plug_one.id
 
 
 async def test_disabled_devices_and_entries_are_skipped(hass, no_udp):
     lt = MockConfigEntry(domain="localtuya", data={"devices": {
-        "bfon": {"device_id": "bfon", "friendly_name": "Ligada", "host": "1.1.1.1"},
-        "bfoff": {"device_id": "bfoff", "friendly_name": "Desativada", "host": "1.1.1.2"}}})
+        "bfon": {"device_id": "bfon", "friendly_name": "Enabled Plug", "host": "192.0.2.1"},
+        "bfoff": {"device_id": "bfoff", "friendly_name": "Disabled Plug", "host": "192.0.2.2"}}})
     lt.add_to_hass(hass)
-    _add_device(hass, lt, "localtuya", "local_bfon", "switch.ligada", "Ligada")
-    off = _add_device(hass, lt, "localtuya", "local_bfoff", "switch.desativada", "Desativada")
+    _add_device(hass, lt, "localtuya", "local_bfon", "switch.enabled_plug", "Enabled Plug")
+    off = _add_device(hass, lt, "localtuya", "local_bfoff", "switch.disabled_plug", "Disabled Plug")
     dr.async_get(hass).async_update_device(off.id, disabled_by=dr.DeviceEntryDisabler.USER)
     xt = MockConfigEntry(domain="xtend_tuya", data={})
     xt.add_to_hass(hass)
-    xdev = _add_device(hass, xt, "xtend_tuya", "bfxoff", "vacuum.lucineide_xtend", "Lucineide_xtend")
+    xdev = _add_device(hass, xt, "xtend_tuya", "bfxoff", "vacuum.vacuum_xtend", "Vacuum (xtend)")
     dr.async_get(hass).async_update_device(xdev.id, disabled_by=dr.DeviceEntryDisabler.USER)
     tuya = MockConfigEntry(domain="tuya", data={}, disabled_by=ConfigEntryDisabler.USER)
     tuya.add_to_hass(hass)
-    hass.states.async_set("switch.ligada", "on")
+    hass.states.async_set("switch.enabled_plug", "on")
 
     entry, coord = await _setup(hass, {"grace_period": 0})
     assert set(coord.data) == {"bfon"}
@@ -247,13 +248,13 @@ async def test_disabled_devices_and_entries_are_skipped(hass, no_udp):
 async def test_battery_devices(hass, no_udp):
     tuya = MockConfigEntry(domain="tuya", data={})
     tuya.add_to_hass(hass)
-    pir = _add_device(hass, tuya, "tuya", "bfpir", "binary_sensor.pir_sala", "PIR Sala")
+    pir = _add_device(hass, tuya, "tuya", "bfpir", "binary_sensor.hall_pir", "Hall PIR")
     er.async_get(hass).async_get_or_create(
-        "sensor", "tuya", "bfpir_battery", suggested_object_id="pir_sala_battery",
+        "sensor", "tuya", "bfpir_battery", suggested_object_id="hall_pir_battery",
         config_entry=tuya, device_id=pir.id, original_device_class="battery")
     _add_device(hass, tuya, "tuya", "bfplug", "switch.plug", "Plug")  # mains, forced below
-    hass.states.async_set("binary_sensor.pir_sala", "off")
-    hass.states.async_set("sensor.pir_sala_battery", "80")
+    hass.states.async_set("binary_sensor.hall_pir", "off")
+    hass.states.async_set("sensor.hall_pir_battery", "80")
     hass.states.async_set("switch.plug", STATE_UNAVAILABLE)
 
     entry, coord = await _setup(hass, {"grace_period": 0, "battery_devices": ["bfplug"]})
@@ -262,8 +263,8 @@ async def test_battery_devices(hass, no_udp):
     assert pir_h.diagnosis == "ok" and pir_h.last_report is not None
 
     # Sleeping: unavailable, but reported recently
-    hass.states.async_set("binary_sensor.pir_sala", STATE_UNAVAILABLE)
-    hass.states.async_set("sensor.pir_sala_battery", STATE_UNAVAILABLE)
+    hass.states.async_set("binary_sensor.hall_pir", STATE_UNAVAILABLE)
+    hass.states.async_set("sensor.hall_pir_battery", STATE_UNAVAILABLE)
     await _refresh(hass, coord)
     assert coord.data["bfpir"].diagnosis == "sleeping"
     assert not coord.data["bfpir"].problem
@@ -285,35 +286,35 @@ async def test_battery_state_enum_and_ip_sensor(hass, no_udp):
     """Official Tuya 'battery_state' enum counts as battery; IP sensor only when known."""
     tuya = MockConfigEntry(domain="tuya", data={})
     tuya.add_to_hass(hass)
-    sacada = _add_device(hass, tuya, "tuya", "bfsacada", "sensor.temperatura_sacada", "Temperatura Sacada")
+    balcony = _add_device(hass, tuya, "tuya", "bfbalcony", "sensor.balcony_sensor", "Balcony Sensor")
     er.async_get(hass).async_get_or_create(
-        "sensor", "tuya", "bfsacadabattery_state", suggested_object_id="temperatura_sacada_battery_state",
-        config_entry=tuya, device_id=sacada.id, translation_key="battery_state")
-    hass.states.async_set("sensor.temperatura_sacada", "24")
+        "sensor", "tuya", "bfbalconybattery_state", suggested_object_id="balcony_sensor_battery_state",
+        config_entry=tuya, device_id=balcony.id, translation_key="battery_state")
+    hass.states.async_set("sensor.balcony_sensor", "24")
     lt = MockConfigEntry(domain="localtuya", data={"devices": {
-        "bfplug": {"device_id": "bfplug", "friendly_name": "Plug", "host": "10.10.0.5"}}})
+        "bfplug": {"device_id": "bfplug", "friendly_name": "Plug", "host": "192.0.2.5"}}})
     lt.add_to_hass(hass)
     _add_device(hass, lt, "localtuya", "local_bfplug", "switch.plug", "Plug")
     hass.states.async_set("switch.plug", "on")
 
     entry, coord = await _setup(hass, {})
-    assert coord.data["bfsacada"].battery is True
+    assert coord.data["bfbalcony"].battery is True
     assert coord.data["bfplug"].battery is False
 
     ids = {e.unique_id for e in er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)}
-    assert "bfplug_ip" in ids and "bfsacada_ip" not in ids
+    assert "bfplug_ip" in ids and "bfbalcony_ip" not in ids
 
     # Starts broadcasting later -> IP sensor shows up
-    coord._on_broadcast(Broadcast("bfsacada", "10.10.0.99", "3.3", None, time.time(), {}))
+    coord._on_broadcast(Broadcast("bfbalcony", "192.0.2.99", "3.3", None, time.time(), {}))
     await _refresh(hass, coord)
     ids = {e.unique_id for e in er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)}
-    assert "bfsacada_ip" in ids
+    assert "bfbalcony_ip" in ids
 
 
 async def test_last_contact_is_throttled(hass, no_udp):
     """Connected devices don't rewrite 'last contact' every refresh."""
     lt = MockConfigEntry(domain="localtuya", data={"devices": {
-        "bfp": {"device_id": "bfp", "friendly_name": "Plug", "host": "10.10.0.5"}}})
+        "bfp": {"device_id": "bfp", "friendly_name": "Plug", "host": "192.0.2.5"}}})
     lt.add_to_hass(hass)
     _add_device(hass, lt, "localtuya", "local_bfp", "switch.plug", "Plug")
     hass.states.async_set("switch.plug", "on")
@@ -352,3 +353,54 @@ async def test_last_contact_is_throttled(hass, no_udp):
     from homeassistant.helpers.entity import entity_sources  # noqa: F401
     ent = hass.data["entity_components"]["sensor"].get_entity(st.entity_id)
     assert "last_report" in ent._unrecorded_attributes
+
+
+async def test_last_seen_attribute_and_optional_sensor(hass, no_udp):
+    """'Last seen' only moves on connection changes; the timestamp sensor is opt-in."""
+    lt = MockConfigEntry(domain="localtuya", data={"devices": {
+        "bfp": {"device_id": "bfp", "friendly_name": "Plug", "host": "192.0.2.5"}}})
+    lt.add_to_hass(hass)
+    _add_device(hass, lt, "localtuya", "local_bfp", "switch.plug", "Plug")
+    hass.states.async_set("switch.plug", "on")
+
+    clock = [2_000_000.0]
+    with patch("custom_components.tuya_health.coordinator.time.time", lambda: clock[0]):
+        entry, coord = await _setup(hass, {"grace_period": 0})
+        coord.started_at = clock[0] - 3600
+
+        ids = {e.unique_id for e in er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)}
+        assert "bfp_last_contact" not in ids  # off by default
+
+        conn = _state(hass, entry, "bfp_connection")[0]
+        assert conn.attributes["last_seen"] is None  # connected: nothing to show
+        last_change = conn.last_updated
+
+        clock[0] += 60  # still connected: the Connection state is not rewritten
+        await _refresh(hass, coord)
+        assert _state(hass, entry, "bfp_connection")[0].last_updated == last_change
+        seen_at = clock[0]
+
+        clock[0] += 30  # drops: last_seen is the last refresh it was available
+        hass.states.async_set("switch.plug", STATE_UNAVAILABLE)
+        await _refresh(hass, coord)
+        conn = _state(hass, entry, "bfp_connection")[0]
+        assert conn.attributes["last_seen"] == datetime.fromtimestamp(seen_at, timezone.utc).isoformat()
+        frozen = conn.last_updated
+
+        clock[0] += 300  # still down: frozen, no new writes
+        await _refresh(hass, coord)
+        assert _state(hass, entry, "bfp_connection")[0].last_updated == frozen
+        summary = _state(hass, entry, f"{entry.entry_id}_devices_with_problems")[0]
+        assert summary.attributes["details"][0]["last_seen"] is not None
+
+    # Opt in: the timestamp sensor is created
+    hass.config_entries.async_update_entry(entry, options={"last_contact_sensor": True})
+    await hass.async_block_till_done()
+    ids = {e.unique_id for e in er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)}
+    assert "bfp_last_contact" in ids
+
+    # Opt out again: the entity is NOT removed from the registry
+    hass.config_entries.async_update_entry(entry, options={"last_contact_sensor": False})
+    await hass.async_block_till_done()
+    ids = {e.unique_id for e in er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)}
+    assert "bfp_last_contact" in ids

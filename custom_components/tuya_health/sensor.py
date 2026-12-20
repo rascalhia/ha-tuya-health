@@ -10,7 +10,7 @@ from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import DIAGNOSES, DOMAIN
+from .const import CONF_CONTACT_SENSOR, DEFAULT_CONTACT_SENSOR, DIAGNOSES, DOMAIN
 from .coordinator import TuyaHealthCoordinator
 from .entity import TuyaHealthEntity
 
@@ -21,6 +21,10 @@ async def async_setup_entry(
     coordinator: TuyaHealthCoordinator = hass.data[DOMAIN][entry.entry_id]
     known: set[str] = set()
     known_ip: set[str] = set()
+    # Off by default: a timestamp sensor writes to the recorder. When it is
+    # turned off, existing sensors are left as "no longer provided" for the
+    # user to remove; we never delete entities.
+    contact_sensor = entry.options.get(CONF_CONTACT_SENSOR, DEFAULT_CONTACT_SENSOR)
 
     async_add_entities([ProblemSummary(coordinator), DeviceCount(coordinator)])
 
@@ -30,11 +34,9 @@ async def async_setup_entry(
         for dev_id, dev in coordinator.data.items():
             if dev_id not in known:
                 known.add(dev_id)
-                entities += [
-                    Diagnosis(coordinator, dev_id),
-                    LastContact(coordinator, dev_id),
-                    LastBroadcast(coordinator, dev_id),
-                ]
+                entities += [Diagnosis(coordinator, dev_id), LastBroadcast(coordinator, dev_id)]
+                if contact_sensor:
+                    entities.append(LastContact(coordinator, dev_id))
             # Only devices with a known IP get an IP sensor. Cloud devices that
             # never broadcast (most battery devices) would just show "unknown".
             # A device that starts broadcasting later gets its sensor then.
@@ -165,7 +167,7 @@ class ProblemSummary(_HubEntity):
                     "battery_powered": d.battery,
                     "configured_ip": d.configured_ip,
                     "broadcast_ip": d.broadcast_ip,
-                    "last_contact": d.last_contact.isoformat() if d.last_contact else None,
+                    "last_seen": d.last_seen.isoformat() if d.last_seen else None,
                 }
                 for d in problems
             ],

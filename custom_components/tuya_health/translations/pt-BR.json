@@ -22,12 +22,14 @@
           "excluded_devices": "Aparelhos ignorados (ex.: os que dormem a bateria)",
           "battery_timeout": "Prazo sem sinal para aparelhos a bateria",
           "battery_devices": "Tratar como a bateria (além dos detectados)",
-          "contact_interval": "Intervalo de atualização do último contato"
+          "contact_interval": "Intervalo de atualização do sensor de último contato",
+          "last_contact_sensor": "Criar sensor de último contato"
         },
         "data_description": {
           "battery_timeout": "Aparelhos a bateria dormem e não anunciam na rede. Só viram problema se passarem esse tempo sem reportar nada.",
           "battery_devices": "Detectados automaticamente quando têm uma entidade de bateria. Use para os que não têm.",
-          "contact_interval": "Enquanto o aparelho está conectado, o \"Último contato\" só muda a cada esse intervalo, para não encher o histórico. Na queda e na volta da conexão ele muda na hora."
+          "contact_interval": "Enquanto o aparelho está conectado, o \"Último contato\" só muda a cada esse intervalo, para não encher o histórico. Na queda e na volta da conexão ele muda na hora.",
+          "last_contact_sensor": "Cria um sensor de data/hora por aparelho. Ele grava no histórico, então fica desligado por padrão. Sem ele, o momento em que o aparelho foi visto por último continua no atributo \"Visto por último\" do sensor Conexão. Ao desligar, os sensores já criados não são apagados: ficam indisponíveis para você remover."
         }
       }
     }
@@ -48,6 +50,9 @@
           },
           "unavailable_since": {
             "name": "Indisponível desde"
+          },
+          "last_seen": {
+            "name": "Visto por último"
           }
         }
       },

@@ -66,6 +66,9 @@ class TuyaDeviceHealth:
     broadcast_version: str | None = None
     last_broadcast: datetime | None = None
     last_contact: datetime | None = None
+    # Last time the integration could reach the device. None while it is
+    # connected, so it only changes when the connection drops or comes back.
+    last_seen: datetime | None = None
     last_report: datetime | None = None
     unavailable_since: datetime | None = None
     diagnosis: str = DIAG_STARTING
@@ -106,6 +109,8 @@ class TuyaHealthCoordinator(DataUpdateCoordinator[dict[str, TuyaDeviceHealth]]):
         self._last_contact: dict[str, float] = {}
         # ...and the value shown by the sensor, throttled to spare the recorder
         self._published_contact: dict[str, float] = {}
+        # Last time the Tuya integration had the device available
+        self._last_connected: dict[str, float] = {}
         self._prev_connected: dict[str, bool | None] = {}
         self._unavailable_since: dict[str, float] = {}
         self._store: Store = Store(hass, STORAGE_VERSION, STORAGE_KEY)
@@ -119,6 +124,9 @@ class TuyaHealthCoordinator(DataUpdateCoordinator[dict[str, TuyaDeviceHealth]]):
         self._last_contact = {
             k: float(v) for k, v in stored.get("last_contact", {}).items()
         }
+        self._last_connected = {
+            k: float(v) for k, v in stored.get("last_connected", {}).items()
+        }
         await self.listener.start()
 
     async def async_stop(self) -> None:
@@ -126,7 +134,10 @@ class TuyaHealthCoordinator(DataUpdateCoordinator[dict[str, TuyaDeviceHealth]]):
         if self._unsub_state:
             self._unsub_state()
             self._unsub_state = None
-        await self._store.async_save({"last_contact": self._last_contact})
+        await self._store.async_save(self._store_data())
+
+    def _store_data(self) -> dict:
+        return {"last_contact": self._last_contact, "last_connected": self._last_connected}
 
     # ---------------------------------------------------------------- options
     @property
@@ -242,6 +253,8 @@ class TuyaHealthCoordinator(DataUpdateCoordinator[dict[str, TuyaDeviceHealth]]):
                     )
             elif connected:
                 self._last_contact[dev_id] = now
+            if connected:
+                self._last_connected[dev_id] = now
                 self._unavailable_since.pop(dev_id, None)
             elif connected is False:
                 self._unavailable_since.setdefault(dev_id, now)
@@ -269,10 +282,18 @@ class TuyaHealthCoordinator(DataUpdateCoordinator[dict[str, TuyaDeviceHealth]]):
                 unavailable_since=_ts(self._unavailable_since.get(dev_id)),
             )
             health.diagnosis = self._diagnose(health, bc_fresh, now)
+            if not connected or health.diagnosis == DIAG_STALE:
+                # Frozen values: they don't move while the device is unreachable
+                last = (
+                    self._last_contact.get(dev_id)
+                    if battery
+                    else self._last_connected.get(dev_id)
+                )
+                health.last_seen = _ts(last)
             result[dev_id] = health
 
         self._track_entities(all_entities)
-        self._store.async_delay_save(lambda: {"last_contact": self._last_contact}, 60)
+        self._store.async_delay_save(self._store_data, 60)
         return result
 
     def _diagnose(self, h: TuyaDeviceHealth, bc_fresh: bool, now: float) -> str:
