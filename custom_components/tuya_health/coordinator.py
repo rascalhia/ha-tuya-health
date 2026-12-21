@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 import logging
 import time
 
@@ -79,7 +79,7 @@ class TuyaDeviceHealth:
 
 
 def _ts(value: float | None) -> datetime | None:
-    return datetime.fromtimestamp(value, tz=timezone.utc) if value else None
+    return datetime.fromtimestamp(value, tz=UTC) if value else None
 
 
 def _merge(found: list[DiscoveredDevice]) -> dict[str, list[DiscoveredDevice]]:
@@ -137,7 +137,10 @@ class TuyaHealthCoordinator(DataUpdateCoordinator[dict[str, TuyaDeviceHealth]]):
         await self._store.async_save(self._store_data())
 
     def _store_data(self) -> dict:
-        return {"last_contact": self._last_contact, "last_connected": self._last_connected}
+        return {
+            "last_contact": self._last_contact,
+            "last_connected": self._last_connected,
+        }
 
     # ---------------------------------------------------------------- options
     @property
@@ -148,7 +151,9 @@ class TuyaHealthCoordinator(DataUpdateCoordinator[dict[str, TuyaDeviceHealth]]):
 
     @property
     def broadcast_timeout(self) -> int:
-        return int(self.entry.options.get(CONF_BROADCAST_TIMEOUT, DEFAULT_BROADCAST_TIMEOUT))
+        return int(
+            self.entry.options.get(CONF_BROADCAST_TIMEOUT, DEFAULT_BROADCAST_TIMEOUT)
+        )
 
     @property
     def grace_period(self) -> int:
@@ -160,7 +165,9 @@ class TuyaHealthCoordinator(DataUpdateCoordinator[dict[str, TuyaDeviceHealth]]):
 
     @property
     def contact_interval(self) -> float:
-        return float(self.entry.options.get(CONF_CONTACT_INTERVAL, DEFAULT_CONTACT_INTERVAL))
+        return float(
+            self.entry.options.get(CONF_CONTACT_INTERVAL, DEFAULT_CONTACT_INTERVAL)
+        )
 
     def _publish_contact(self, dev_id: str, connected: bool | None) -> float | None:
         """Throttle "last contact" so it doesn't write to the recorder every 30 s.
@@ -185,7 +192,9 @@ class TuyaHealthCoordinator(DataUpdateCoordinator[dict[str, TuyaDeviceHealth]]):
 
     @property
     def battery_timeout(self) -> float:
-        return float(self.entry.options.get(CONF_BATTERY_TIMEOUT, DEFAULT_BATTERY_TIMEOUT))
+        return float(
+            self.entry.options.get(CONF_BATTERY_TIMEOUT, DEFAULT_BATTERY_TIMEOUT)
+        )
 
     # -------------------------------------------------------------- broadcast
     @callback
@@ -236,7 +245,9 @@ class TuyaHealthCoordinator(DataUpdateCoordinator[dict[str, TuyaDeviceHealth]]):
             all_entities.update(entity_ids)
 
             states = [self.hass.states.get(e) for e in entity_ids]
-            available = [s for s in states if s is not None and s.state != STATE_UNAVAILABLE]
+            available = [
+                s for s in states if s is not None and s.state != STATE_UNAVAILABLE
+            ]
             connected = bool(available) if entity_ids else None
             battery = dev_id in forced_battery or any(d.battery for d in items)
 
@@ -260,7 +271,9 @@ class TuyaHealthCoordinator(DataUpdateCoordinator[dict[str, TuyaDeviceHealth]]):
                 self._unavailable_since.setdefault(dev_id, now)
 
             bc = self._broadcasts.get(dev_id)
-            bc_fresh = bc is not None and now - bc.received_at < self.broadcast_timeout * 60
+            bc_fresh = (
+                bc is not None and now - bc.received_at < self.broadcast_timeout * 60
+            )
 
             health = TuyaDeviceHealth(
                 dev_id=dev_id,

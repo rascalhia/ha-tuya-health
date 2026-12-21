@@ -34,7 +34,10 @@ async def async_setup_entry(
         for dev_id, dev in coordinator.data.items():
             if dev_id not in known:
                 known.add(dev_id)
-                entities += [Diagnosis(coordinator, dev_id), LastBroadcast(coordinator, dev_id)]
+                entities += [
+                    Diagnosis(coordinator, dev_id),
+                    LastBroadcast(coordinator, dev_id),
+                ]
                 if contact_sensor:
                     entities.append(LastContact(coordinator, dev_id))
             # Only devices with a known IP get an IP sensor. Cloud devices that
@@ -145,7 +148,6 @@ class _HubEntity(CoordinatorEntity[TuyaHealthCoordinator], SensorEntity):
 
 class ProblemSummary(_HubEntity):
     """How many devices have a problem; meant for daily reports."""
-
 
     def __init__(self, coordinator):
         super().__init__(coordinator, "devices_with_problems")

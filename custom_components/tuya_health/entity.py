@@ -15,7 +15,9 @@ class TuyaHealthEntity(CoordinatorEntity[TuyaHealthCoordinator]):
 
     _attr_has_entity_name = True
 
-    def __init__(self, coordinator: TuyaHealthCoordinator, dev_id: str, key: str) -> None:
+    def __init__(
+        self, coordinator: TuyaHealthCoordinator, dev_id: str, key: str
+    ) -> None:
         super().__init__(coordinator)
         self.dev_id = dev_id
         self._attr_unique_id = f"{dev_id}_{key}"

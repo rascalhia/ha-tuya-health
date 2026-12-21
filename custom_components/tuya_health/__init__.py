@@ -21,6 +21,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     # Tuya integrations may load after us: re-read once HA has finished starting
     if hass.state is not CoreState.running:
+
         async def _on_started(_event) -> None:
             await coordinator.async_request_refresh()
 

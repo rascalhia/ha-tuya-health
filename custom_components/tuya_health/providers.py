@@ -12,7 +12,8 @@ from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import device_registry as dr, entity_registry as er
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 
 from .const import (
     PROVIDER_LOCALTUYA,
@@ -43,7 +44,9 @@ class DiscoveredDevice:
         return self.provider in LOCAL_PROVIDERS
 
 
-def _active_entities(ent_reg: er.EntityRegistry, device_id: str, platform: str) -> list[str]:
+def _active_entities(
+    ent_reg: er.EntityRegistry, device_id: str, platform: str
+) -> list[str]:
     """Enabled entities of a device that belong to the given integration.
 
     Filtering by platform matters: our own health sensors live on the same
@@ -56,9 +59,7 @@ def _active_entities(ent_reg: er.EntityRegistry, device_id: str, platform: str) 
     ]
 
 
-def _devices_of_entry(
-    hass: HomeAssistant, entry: ConfigEntry
-) -> list[dr.DeviceEntry]:
+def _devices_of_entry(hass: HomeAssistant, entry: ConfigEntry) -> list[dr.DeviceEntry]:
     """Devices of a config entry, without the ones the user disabled."""
     return [
         d
@@ -77,7 +78,9 @@ def _disabled_device_ids(hass: HomeAssistant, entry: ConfigEntry) -> set[str]:
 
 def _entries(hass: HomeAssistant, domain: str) -> list[ConfigEntry]:
     """Enabled config entries of a domain."""
-    return [e for e in hass.config_entries.async_entries(domain) if e.disabled_by is None]
+    return [
+        e for e in hass.config_entries.async_entries(domain) if e.disabled_by is None
+    ]
 
 
 def _is_battery_entity(entry: er.RegistryEntry) -> bool:
@@ -107,7 +110,10 @@ def _has_battery(
     """
     if device_id:
         entries = [
-            e for e in er.async_entries_for_device(ent_reg, device_id, include_disabled_entities=True)
+            e
+            for e in er.async_entries_for_device(
+                ent_reg, device_id, include_disabled_entities=True
+            )
             if e.platform == platform
         ]
     else:
@@ -138,7 +144,9 @@ def _discover_localtuya(hass: HomeAssistant) -> list[DiscoveredDevice]:
         # HA devices created by LocalTuya use the identifier "local_<dev_id>"
         registry_devices: dict[str, dr.DeviceEntry] = {}
         disabled_ids: set[str] = set()
-        for device in dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id):
+        for device in dr.async_entries_for_config_entry(
+            dr.async_get(hass), entry.entry_id
+        ):
             for domain, ident in device.identifiers:
                 if domain != PROVIDER_LOCALTUYA:
                     continue
@@ -154,7 +162,11 @@ def _discover_localtuya(hass: HomeAssistant) -> list[DiscoveredDevice]:
             if conf.get("enabled") is False:
                 continue  # device disabled inside hass-localtuya
             device = registry_devices.get(dev_id)
-            entity_ids = _active_entities(ent_reg, device.id, PROVIDER_LOCALTUYA) if device else []
+            entity_ids = (
+                _active_entities(ent_reg, device.id, PROVIDER_LOCALTUYA)
+                if device
+                else []
+            )
             if not entity_ids:
                 # Fallback: entity unique_id is "local_<dev_id>_<dp>"
                 entity_ids = [
@@ -168,7 +180,9 @@ def _discover_localtuya(hass: HomeAssistant) -> list[DiscoveredDevice]:
                 DiscoveredDevice(
                     dev_id=dev_id,
                     provider=PROVIDER_LOCALTUYA,
-                    name=conf.get("friendly_name") or (device and device.name) or dev_id,
+                    name=conf.get("friendly_name")
+                    or (device and device.name)
+                    or dev_id,
                     configured_ip=conf.get("host"),
                     configured_version=_version(conf.get("protocol_version")),
                     ha_device_id=device.id if device else None,
@@ -208,7 +222,9 @@ def _discover_tuya_local(hass: HomeAssistant) -> list[DiscoveredDevice]:
             DiscoveredDevice(
                 dev_id=str(dev_id),
                 provider=PROVIDER_TUYA_LOCAL,
-                name=(device and (device.name_by_user or device.name)) or entry.title or dev_id,
+                name=(device and (device.name_by_user or device.name))
+                or entry.title
+                or dev_id,
                 configured_ip=data.get("host"),
                 configured_version=_version(data.get("protocol_version")),
                 ha_device_id=device.id if device else None,
@@ -254,7 +270,9 @@ DISCOVERERS = {
     PROVIDER_LOCALTUYA: _discover_localtuya,
     PROVIDER_TUYA_LOCAL: _discover_tuya_local,
     PROVIDER_TUYA: lambda hass: _discover_by_identifier(hass, PROVIDER_TUYA),
-    PROVIDER_XTEND_TUYA: lambda hass: _discover_by_identifier(hass, PROVIDER_XTEND_TUYA),
+    PROVIDER_XTEND_TUYA: lambda hass: _discover_by_identifier(
+        hass, PROVIDER_XTEND_TUYA
+    ),
 }
 
 

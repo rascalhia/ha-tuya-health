@@ -4,11 +4,10 @@ from __future__ import annotations
 
 from typing import Any
 
-import voluptuous as vol
-
 from homeassistant import config_entries
 from homeassistant.core import callback
 from homeassistant.helpers import selector
+import voluptuous as vol
 
 from .const import (
     CONF_BATTERY_DEVICES,
@@ -52,7 +51,9 @@ class TuyaHealthConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         return self.async_show_form(
             step_id="user",
             description_placeholders={
-                "found": ", ".join(PROVIDER_LABELS[p] for p in installed_providers(self.hass))
+                "found": ", ".join(
+                    PROVIDER_LABELS[p] for p in installed_providers(self.hass)
+                )
             },
         )
 
@@ -96,13 +97,17 @@ class TuyaHealthOptionsFlow(config_entries.OptionsFlow):
                     CONF_GRACE_PERIOD,
                     default=opts.get(CONF_GRACE_PERIOD, DEFAULT_GRACE_PERIOD),
                 ): selector.NumberSelector(
-                    selector.NumberSelectorConfig(min=0, max=60, unit_of_measurement="min", mode="box")
+                    selector.NumberSelectorConfig(
+                        min=0, max=60, unit_of_measurement="min", mode="box"
+                    )
                 ),
                 vol.Required(
                     CONF_BROADCAST_TIMEOUT,
                     default=opts.get(CONF_BROADCAST_TIMEOUT, DEFAULT_BROADCAST_TIMEOUT),
                 ): selector.NumberSelector(
-                    selector.NumberSelectorConfig(min=1, max=120, unit_of_measurement="min", mode="box")
+                    selector.NumberSelectorConfig(
+                        min=1, max=120, unit_of_measurement="min", mode="box"
+                    )
                 ),
                 vol.Required(
                     CONF_CONTACT_SENSOR,
@@ -112,17 +117,23 @@ class TuyaHealthOptionsFlow(config_entries.OptionsFlow):
                     CONF_CONTACT_INTERVAL,
                     default=opts.get(CONF_CONTACT_INTERVAL, DEFAULT_CONTACT_INTERVAL),
                 ): selector.NumberSelector(
-                    selector.NumberSelectorConfig(min=1, max=120, unit_of_measurement="min", mode="box")
+                    selector.NumberSelectorConfig(
+                        min=1, max=120, unit_of_measurement="min", mode="box"
+                    )
                 ),
                 vol.Required(
                     CONF_BATTERY_TIMEOUT,
                     default=opts.get(CONF_BATTERY_TIMEOUT, DEFAULT_BATTERY_TIMEOUT),
                 ): selector.NumberSelector(
-                    selector.NumberSelectorConfig(min=1, max=168, unit_of_measurement="h", mode="box")
+                    selector.NumberSelectorConfig(
+                        min=1, max=168, unit_of_measurement="h", mode="box"
+                    )
                 ),
                 vol.Optional(
                     CONF_BATTERY_DEVICES,
-                    default=[d for d in opts.get(CONF_BATTERY_DEVICES, []) if d in devices],
+                    default=[
+                        d for d in opts.get(CONF_BATTERY_DEVICES, []) if d in devices
+                    ],
                 ): selector.SelectSelector(
                     selector.SelectSelectorConfig(
                         options=device_options, multiple=True, mode="dropdown"
