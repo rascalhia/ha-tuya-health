@@ -1,5 +1,10 @@
 # Tuya Health
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/rascalhia/ha-tuya-health/main/custom_components/tuya_health/brand/dark_logo.png">
+  <img src="https://raw.githubusercontent.com/rascalhia/ha-tuya-health/main/custom_components/tuya_health/brand/logo.png" alt="Tuya Health logo" height="96">
+</picture>
+
 [![Validate](https://github.com/rascalhia/ha-tuya-health/actions/workflows/validate.yml/badge.svg)](https://github.com/rascalhia/ha-tuya-health/actions/workflows/validate.yml)
 
 A Home Assistant integration that tracks the health of your **Tuya Wi-Fi devices**. It is especially useful when the devices are blocked from the internet at the firewall and controlled locally.
@@ -106,6 +111,12 @@ condition: numeric_state
 entity_id: sensor.tuya_health_devices_with_problems
 above: 0
 ```
+
+## Brand images
+
+The icon and logo ship with the integration, in `custom_components/tuya_health/brand`. Home Assistant shows them from version 2026.3 onwards; older versions keep the placeholder. The SVG sources are in `assets/brand`.
+
+This is an independent project, not affiliated with or endorsed by Tuya.
 
 ## Development
 
