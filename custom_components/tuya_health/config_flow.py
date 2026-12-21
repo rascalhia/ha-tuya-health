@@ -33,6 +33,7 @@ PROVIDER_LABELS = {
     "tuya_local": "Tuya Local",
     "xtend_tuya": "Xtend Tuya",
     "tuya": "Tuya (official)",
+    "tuya_room_vacuum": "Tuya Room Vacuum",
 }
 
 

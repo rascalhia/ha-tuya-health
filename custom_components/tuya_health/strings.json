@@ -8,7 +8,7 @@
     },
     "abort": {
       "already_configured": "Tuya Health is already configured.",
-      "no_tuya_integration": "No supported Tuya integration found (LocalTuya, Tuya Local, Xtend Tuya or Tuya)."
+      "no_tuya_integration": "No supported Tuya integration found (LocalTuya, Tuya Local, Xtend Tuya, Tuya or Tuya Room Vacuum)."
     }
   },
   "options": {

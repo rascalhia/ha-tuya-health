@@ -11,12 +11,14 @@ PROVIDER_LOCALTUYA = "localtuya"  # rospogrigio/localtuya and xZetsubou/hass-loc
 PROVIDER_TUYA_LOCAL = "tuya_local"  # make-all/tuya-local
 PROVIDER_XTEND_TUYA = "xtend_tuya"  # azerty9971/xtend_tuya
 PROVIDER_TUYA = "tuya"  # official Home Assistant integration (cloud)
+PROVIDER_TUYA_ROOM_VACUUM = "tuya_room_vacuum"  # rascalhia/ha-tuya-room-vacuum (local)
 
 PROVIDERS = [
     PROVIDER_LOCALTUYA,
     PROVIDER_TUYA_LOCAL,
     PROVIDER_XTEND_TUYA,
     PROVIDER_TUYA,
+    PROVIDER_TUYA_ROOM_VACUUM,
 ]
 
 # Options

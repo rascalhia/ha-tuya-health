@@ -579,3 +579,67 @@ async def test_last_seen_attribute_and_optional_sensor(hass, no_udp):
         for e in er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
     }
     assert "bfp_last_contact" in ids
+
+
+async def test_tuya_room_vacuum(hass, no_udp):
+    """Tuya Room Vacuum: judged by the vacuum entity only, never as a battery device."""
+    tv = MockConfigEntry(
+        domain="tuya_room_vacuum",
+        title="Robot",
+        data={"device_id": "bfvac", "host": "192.0.2.40", "protocol_version": "3.3"},
+    )
+    tv.add_to_hass(hass)
+    robot = _add_device(hass, tv, "tuya_room_vacuum", "bfvac", "vacuum.robot", "Robot")
+    ent_reg = er.async_get(hass)
+    # Stays available while the robot is offline (stored history)
+    ent_reg.async_get_or_create(
+        "sensor",
+        "tuya_room_vacuum",
+        "bfvac_last_cleaned_1",
+        suggested_object_id="robot_last_cleaned_kitchen",
+        config_entry=tv,
+        device_id=robot.id,
+        original_device_class="timestamp",
+    )
+    ent_reg.async_get_or_create(
+        "sensor",
+        "tuya_room_vacuum",
+        "bfvac_battery",
+        suggested_object_id="robot_battery",
+        config_entry=tv,
+        device_id=robot.id,
+        original_device_class="battery",
+    )
+    hass.states.async_set("vacuum.robot", "docked")
+    hass.states.async_set(
+        "sensor.robot_last_cleaned_kitchen", "2026-12-20T10:00:00+00:00"
+    )
+    hass.states.async_set("sensor.robot_battery", "100")
+
+    entry, coord = await _setup(hass, {"grace_period": 0})
+    assert coord.providers == ["tuya_room_vacuum"]
+    vac = coord.data["bfvac"]
+    assert vac.sources == ["tuya_room_vacuum"]
+    assert vac.has_local_source and not vac.battery
+    assert vac.configured_ip == "192.0.2.40" and vac.configured_version == "3.3"
+    assert vac.entity_ids == ["vacuum.robot"]
+    assert vac.diagnosis == "ok"
+    assert _state(hass, entry, "bfvac_diagnosis")[1].device_id == robot.id
+
+    # Robot unreachable; the history sensor stays available but must not count
+    hass.states.async_set("vacuum.robot", STATE_UNAVAILABLE)
+    await _refresh(hass, coord)
+    assert coord.data["bfvac"].diagnosis == "offline"
+
+    # Seen on the LAN at its configured IP: local key or protocol problem
+    coord._on_broadcast(Broadcast("bfvac", "192.0.2.40", "3.3", None, time.time(), {}))
+    await _refresh(hass, coord)
+    assert coord.data["bfvac"].diagnosis == "key_or_protocol"
+
+
+async def test_config_flow_with_room_vacuum_only(hass):
+    MockConfigEntry(domain="tuya_room_vacuum", data={"device_id": "x"}).add_to_hass(
+        hass
+    )
+    r = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+    assert r["type"] == "form"
