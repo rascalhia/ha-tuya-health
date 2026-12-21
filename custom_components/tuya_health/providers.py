@@ -19,11 +19,12 @@ from .const import (
     PROVIDER_LOCALTUYA,
     PROVIDER_TUYA,
     PROVIDER_TUYA_LOCAL,
+    PROVIDER_TUYA_ROOM_VACUUM,
     PROVIDER_XTEND_TUYA,
 )
 
 # Providers that talk to the device over the LAN (port 6668).
-LOCAL_PROVIDERS = {PROVIDER_LOCALTUYA, PROVIDER_TUYA_LOCAL}
+LOCAL_PROVIDERS = {PROVIDER_LOCALTUYA, PROVIDER_TUYA_LOCAL, PROVIDER_TUYA_ROOM_VACUUM}
 
 
 @dataclass
@@ -118,6 +119,10 @@ def _has_battery(
         ]
     else:
         entries = [e for e in (ent_reg.async_get(i) for i in entity_ids or []) if e]
+    # A robot vacuum has a battery but stays on Wi-Fi on its dock: it must be
+    # judged like an always-on device, not as a sleeping battery sensor.
+    if any(e.domain == "vacuum" for e in entries):
+        return False
     return any(_is_battery_entity(e) for e in entries)
 
 
@@ -199,12 +204,20 @@ def _discover_localtuya(hass: HomeAssistant) -> list[DiscoveredDevice]:
 
 
 # -------------------------------------------------------------------- Tuya Local
-def _discover_tuya_local(hass: HomeAssistant) -> list[DiscoveredDevice]:
-    """make-all/tuya-local: one config entry per device."""
+def _discover_one_entry_per_device(
+    hass: HomeAssistant, provider: str, liveness_domains: set[str] | None = None
+) -> list[DiscoveredDevice]:
+    """Local integrations with one config entry per device.
+
+    The entry data holds ``device_id``, ``host`` and ``protocol_version``.
+    ``liveness_domains`` limits which entities tell whether the device is
+    reachable, for integrations that keep some entities available on purpose
+    while the device is offline (stored history, a cached map...).
+    """
     ent_reg = er.async_get(hass)
     found: list[DiscoveredDevice] = []
 
-    for entry in _entries(hass, PROVIDER_TUYA_LOCAL):
+    for entry in _entries(hass, provider):
         data = {**entry.data, **entry.options}
         dev_id = data.get("device_id")
         if not dev_id:
@@ -216,12 +229,14 @@ def _discover_tuya_local(hass: HomeAssistant) -> list[DiscoveredDevice]:
         entity_ids = [
             e.entity_id
             for e in er.async_entries_for_config_entry(ent_reg, entry.entry_id)
-            if e.disabled_by is None and e.platform == PROVIDER_TUYA_LOCAL
+            if e.disabled_by is None
+            and e.platform == provider
+            and (liveness_domains is None or e.domain in liveness_domains)
         ]
         found.append(
             DiscoveredDevice(
                 dev_id=str(dev_id),
-                provider=PROVIDER_TUYA_LOCAL,
+                provider=provider,
                 name=(device and (device.name_by_user or device.name))
                 or entry.title
                 or dev_id,
@@ -231,13 +246,27 @@ def _discover_tuya_local(hass: HomeAssistant) -> list[DiscoveredDevice]:
                 entity_ids=entity_ids,
                 battery=_has_battery(
                     ent_reg,
-                    PROVIDER_TUYA_LOCAL,
+                    provider,
                     device_id=device.id if device else None,
                     entity_ids=entity_ids,
                 ),
             )
         )
     return found
+
+
+def _discover_tuya_local(hass: HomeAssistant) -> list[DiscoveredDevice]:
+    """make-all/tuya-local."""
+    return _discover_one_entry_per_device(hass, PROVIDER_TUYA_LOCAL)
+
+
+def _discover_tuya_room_vacuum(hass: HomeAssistant) -> list[DiscoveredDevice]:
+    """rascalhia/ha-tuya-room-vacuum.
+
+    Its history sensors and map camera stay available while the robot is
+    offline, so only the vacuum entity tells whether the robot is reachable.
+    """
+    return _discover_one_entry_per_device(hass, PROVIDER_TUYA_ROOM_VACUUM, {"vacuum"})
 
 
 # ------------------------------------------------- Tuya (official) / Xtend Tuya
@@ -269,6 +298,7 @@ def _discover_by_identifier(hass: HomeAssistant, domain: str) -> list[Discovered
 DISCOVERERS = {
     PROVIDER_LOCALTUYA: _discover_localtuya,
     PROVIDER_TUYA_LOCAL: _discover_tuya_local,
+    PROVIDER_TUYA_ROOM_VACUUM: _discover_tuya_room_vacuum,
     PROVIDER_TUYA: lambda hass: _discover_by_identifier(hass, PROVIDER_TUYA),
     PROVIDER_XTEND_TUYA: lambda hass: _discover_by_identifier(
         hass, PROVIDER_XTEND_TUYA

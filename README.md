@@ -17,6 +17,9 @@ It works with these integrations, alone or together:
 | [Tuya Local](https://github.com/make-all/tuya-local) | `tuya_local` | local |
 | [Xtend Tuya](https://github.com/azerty9971/xtend_tuya) | `xtend_tuya` | cloud |
 | [Tuya (official)](https://www.home-assistant.io/integrations/tuya/) | `tuya` | cloud |
+| [Tuya Room Vacuum](https://github.com/rascalhia/ha-tuya-room-vacuum) | `tuya_room_vacuum` | local |
+
+For Tuya Room Vacuum, only the vacuum entity tells whether the robot is reachable: its history sensors and map stay available while the robot is offline. Robot vacuums are never treated as battery devices, since they stay on Wi-Fi on their dock.
 
 Devices are discovered automatically from those integrations. You don't need to list them yourself. Devices you disabled in Home Assistant, and disabled integration entries, are skipped. If the same device appears in more than one integration, it is merged into one record, and the local integration's data takes priority.
 
