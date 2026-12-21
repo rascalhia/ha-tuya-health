@@ -24,6 +24,9 @@ from .const import UDP_KEY_SEED, UDP_PORT_ENCRYPTED, UDP_PORT_PLAIN, UDP_PORT_V3
 
 _LOGGER = logging.getLogger(__name__)
 
+# Not a security choice: this is how every Tuya device derives the key of
+# its LAN broadcast, and the seed is public. We only decrypt what devices
+# already announce to the whole network; nothing secret is protected here.
 UDP_KEY = md5(UDP_KEY_SEED).digest()
 
 PREFIX_55AA = 0x000055AA
@@ -43,6 +46,8 @@ class Broadcast:
 
 
 def _ecb_decrypt(data: bytes) -> bytes:
+    # AES-ECB is weak, but it is the mode Tuya devices use for protocol 3.1-3.4
+    # broadcasts. Decoding them requires it; we never encrypt anything with it.
     decryptor = Cipher(algorithms.AES(UDP_KEY), modes.ECB()).decryptor()
     plain = decryptor.update(data) + decryptor.finalize()
     pad = plain[-1]
@@ -133,6 +138,10 @@ class BroadcastListener:
                 if hasattr(socket, "SO_REUSEPORT"):
                     sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEPORT, 1)
                 sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+                # Tuya devices broadcast to 255.255.255.255, which a socket bound
+                # to a single interface address doesn't receive. The socket is
+                # receive-only: it never replies, and anything that isn't a valid
+                # Tuya announcement is dropped.
                 sock.bind(("0.0.0.0", port))
                 sock.setblocking(False)
                 transport, _ = await loop.create_datagram_endpoint(

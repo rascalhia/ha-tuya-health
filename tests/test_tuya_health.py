@@ -31,6 +31,7 @@ PAYLOAD = {
 
 
 def _pkt_55aa(payload: dict) -> bytes:
+    """Build a protocol 3.3 broadcast the way Tuya devices do (AES-ECB, fixed key)."""
     raw = json.dumps(payload).encode()
     pad = 16 - len(raw) % 16
     raw += bytes([pad]) * pad
