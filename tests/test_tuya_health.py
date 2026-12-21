@@ -265,7 +265,7 @@ async def test_other_providers(hass, no_udp):
     assert set(coord.data) == {"bfdup"} and coord.data["bfdup"].sources == ["localtuya"]
 
 
-async def test_config_flow(hass):
+async def test_config_flow(hass, no_udp):
     r = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
     assert r["type"] == "abort" and r["reason"] == "no_tuya_integration"
     MockConfigEntry(domain="tuya_local", data={"device_id": "x"}).add_to_hass(hass)

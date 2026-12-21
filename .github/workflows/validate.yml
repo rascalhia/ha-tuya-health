@@ -2,14 +2,21 @@ name: Validate
 
 on:
   push:
+    branches: [main]
   pull_request:
+  schedule:
+    # Weekly, to catch Home Assistant and HACS rule changes without a commit
+    - cron: "17 9 * * 1"
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   hassfest:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: home-assistant/actions/hassfest@master
 
   hacs:
@@ -18,15 +25,30 @@ jobs:
       - uses: hacs/action@main
         with:
           category: integration
-          # brands só é exigido para entrar na loja padrão do HACS
+          # brands is only required for the default HACS store
           ignore: brands
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+      - run: pip install "$(grep '^ruff==' requirements_test.txt)"
+      - run: ruff check --output-format=github .
+      - run: ruff format --check .
 
   tests:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
-          python-version: "3.13"
-      - run: pip install pytest-homeassistant-custom-component
+          python-version: "3.14"
+      - run: pip install -r requirements_test.txt
+      - name: Align dependencies with the versions pinned by Home Assistant
+        run: |
+          constraints=$(python -c "from pathlib import Path; import homeassistant; print(Path(homeassistant.__file__).parent / 'package_constraints.txt')")
+          pip install -r requirements_test.txt -c "$constraints"
       - run: pytest tests -q
