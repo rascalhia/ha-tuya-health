@@ -8,6 +8,7 @@ the TCP connection (port 6668) held by LocalTuya / Tuya Local.
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Callable
 from dataclasses import dataclass
 from hashlib import md5
 import json
@@ -15,7 +16,6 @@ import logging
 import socket
 import struct
 import time
-from collections.abc import Callable
 
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -62,7 +62,10 @@ def decode_packet(msg: bytes) -> dict | None:
             # prefix(4) seq(4) cmd(4) len(4) [retcode(4)] payload crc(4) suffix(4)
             length = struct.unpack(">I", msg[12:16])[0]
             payload = msg[16 : 16 + length - 8]
-            if len(payload) >= 4 and struct.unpack(">I", payload[:4])[0] & 0xFFFFFF00 == 0:
+            if (
+                len(payload) >= 4
+                and struct.unpack(">I", payload[:4])[0] & 0xFFFFFF00 == 0
+            ):
                 payload = payload[4:]
             if payload[:1] != b"{":
                 payload = _ecb_decrypt(payload)
@@ -73,7 +76,10 @@ def decode_packet(msg: bytes) -> dict | None:
             body = msg[18 : 18 + length]
             iv, ciphertext = body[:12], body[12:]
             payload = AESGCM(UDP_KEY).decrypt(iv, ciphertext, header)
-            if len(payload) >= 4 and struct.unpack(">I", payload[:4])[0] & 0xFFFFFF00 == 0:
+            if (
+                len(payload) >= 4
+                and struct.unpack(">I", payload[:4])[0] & 0xFFFFFF00 == 0
+            ):
                 payload = payload[4:]
         else:
             # Some old firmwares send only the encrypted block, without a header
@@ -81,7 +87,7 @@ def decode_packet(msg: bytes) -> dict | None:
 
         payload = payload.rstrip(b"\x00")
         data = json.loads(payload.decode("utf-8", errors="ignore"))
-    except Exception:  # noqa: BLE001 - unrelated LAN traffic, ignore
+    except Exception:
         return None
 
     if not isinstance(data, dict) or "gwId" not in data:

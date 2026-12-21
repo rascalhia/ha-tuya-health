@@ -12,15 +12,24 @@ PROVIDER_TUYA_LOCAL = "tuya_local"  # make-all/tuya-local
 PROVIDER_XTEND_TUYA = "xtend_tuya"  # azerty9971/xtend_tuya
 PROVIDER_TUYA = "tuya"  # official Home Assistant integration (cloud)
 
-PROVIDERS = [PROVIDER_LOCALTUYA, PROVIDER_TUYA_LOCAL, PROVIDER_XTEND_TUYA, PROVIDER_TUYA]
+PROVIDERS = [
+    PROVIDER_LOCALTUYA,
+    PROVIDER_TUYA_LOCAL,
+    PROVIDER_XTEND_TUYA,
+    PROVIDER_TUYA,
+]
 
 # Options
 CONF_PROVIDERS = "providers"
-CONF_BROADCAST_TIMEOUT = "broadcast_timeout"  # minutes without broadcast = gone from LAN
+CONF_BROADCAST_TIMEOUT = (
+    "broadcast_timeout"  # minutes without broadcast = gone from LAN
+)
 CONF_GRACE_PERIOD = "grace_period"  # minutes unavailable before it is a problem
 CONF_EXCLUDED = "excluded_devices"
 CONF_BATTERY_DEVICES = "battery_devices"  # force battery mode on these devices
-CONF_CONTACT_SENSOR = "last_contact_sensor"  # create the "Last contact" timestamp sensors
+CONF_CONTACT_SENSOR = (
+    "last_contact_sensor"  # create the "Last contact" timestamp sensors
+)
 CONF_CONTACT_INTERVAL = "contact_interval"  # minutes between "last contact" updates
 CONF_BATTERY_TIMEOUT = "battery_timeout"  # hours without any report for battery devices
 
