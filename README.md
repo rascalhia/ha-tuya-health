@@ -23,6 +23,18 @@ For Tuya Room Vacuum, only the vacuum entity tells whether the robot is reachabl
 
 Devices are discovered automatically from those integrations. You don't need to list them yourself. Devices you disabled in Home Assistant, and disabled integration entries, are skipped. If the same device appears in more than one integration, it is merged into one record, and the local integration's data takes priority.
 
+## Screenshots
+
+The summary of all your devices:
+
+<img src="https://raw.githubusercontent.com/rascalhia/ha-tuya-health/main/assets/screenshots/summary.png" alt="Tuya Health device page with 3 devices with problems and 12 monitored devices" width="560">
+
+A plug that is still connected, but now announces a different IP than the one configured in LocalTuya:
+
+<img src="https://raw.githubusercontent.com/rascalhia/ha-tuya-health/main/assets/screenshots/device.png" alt="Diagnostic section of a plug, with the connection diagnosis showing IP changed" width="560">
+
+The screenshots come from a demo installation with fictional devices.
+
 ## How it works
 
 Tuya Health never opens a connection to your devices. Port 6668 stays with your local integration. It cross-checks three sources:
@@ -82,6 +94,8 @@ There are also two summary sensors on the "Tuya Health" device:
 3. Settings → Devices & services → Add integration → **Tuya Health**.
 
 ### Options
+
+<img src="https://raw.githubusercontent.com/rascalhia/ha-tuya-health/main/assets/screenshots/options.png" alt="Tuya Health options dialog" width="400">
 
 - **Integrations to monitor:** defaults to every supported integration that is installed.
 - **Grace period:** minutes a device may be unavailable before it is flagged.
