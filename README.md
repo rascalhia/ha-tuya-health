@@ -64,8 +64,10 @@ A device only counts as having a problem after the **grace period** (default: 3 
 Battery devices sleep between reports, don't broadcast on the LAN and may show as `unavailable` while they doze. Judging them like a smart plug would flag them all the time, so Tuya Health treats them differently:
 
 - **Detection:** a device counts as battery powered when its Tuya integration exposes a battery entity: battery level, battery state (`low`/`middle`/`high`, as the official Tuya integration does) or battery voltage. Disabled battery entities count too. Devices without one can be marked by hand in the options.
-- **Last contact:** the last time any of its entities reported a value, even an unchanged one. Being available doesn't count, and broadcasts are not expected.
+- **Last contact:** the last time any of its entities reported a value, even an unchanged one. Being available doesn't count, and broadcasts are not expected. Neither do the cached values that Home Assistant writes again when it starts or when the Tuya integration is reloaded: for the first 2 minutes, only a changed value counts.
 - **Diagnosis:** `ok` while available, `sleeping` while unavailable but within the **battery timeout** (default: 24 h), and `stale` once it stays silent longer than that. Only `stale` counts as a problem.
+
+Some healthy devices stay silent for days, such as a contact sensor on a window nobody opens. If they show up as `stale`, raise the battery timeout.
 
 ## Entities
 

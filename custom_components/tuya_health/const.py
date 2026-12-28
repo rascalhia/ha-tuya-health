@@ -84,5 +84,10 @@ PROBLEM_DIAGNOSES = {
     DIAG_STALE,
 }
 
+# Right after an integration loads, Home Assistant writes every entity again
+# with its cached value. During this time only a changed value is a real report.
+LOAD_SETTLE_SECONDS = 120
+
 STORAGE_VERSION = 1
+SAVE_INTERVAL_SECONDS = 15 * 60
 STORAGE_KEY = f"{DOMAIN}.last_contact"

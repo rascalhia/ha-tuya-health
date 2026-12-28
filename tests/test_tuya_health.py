@@ -13,7 +13,10 @@ from homeassistant.const import STATE_UNAVAILABLE
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    async_fire_time_changed,
+)
 
 from custom_components.tuya_health.const import DOMAIN
 from custom_components.tuya_health.udp import UDP_KEY, Broadcast, decode_packet
@@ -386,7 +389,7 @@ async def test_battery_devices(hass, no_udp):
 
     # Silent for longer than the timeout -> stale (a problem)
     coord._last_contact["bfpir"] -= 25 * 3600
-    coord.started_at -= 25 * 3600
+    coord._waiting_since["bfplug"] -= 25 * 3600
     await _refresh(hass, coord)
     assert coord.data["bfpir"].diagnosis == "stale" and coord.data["bfpir"].problem
     assert coord.data["bfplug"].diagnosis == "stale"
@@ -644,3 +647,142 @@ async def test_config_flow_with_room_vacuum_only(hass):
     )
     r = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
     assert r["type"] == "form"
+
+
+def _add_pir(hass, provider="tuya"):
+    """A battery motion sensor, with its battery level."""
+    entry = MockConfigEntry(domain=provider, data={})
+    entry.add_to_hass(hass)
+    pir = _add_device(hass, entry, provider, "bfpir", "binary_sensor.pir", "PIR")
+    er.async_get(hass).async_get_or_create(
+        "sensor",
+        provider,
+        "bfpir_battery",
+        suggested_object_id="pir_battery",
+        config_entry=entry,
+        device_id=pir.id,
+        original_device_class="battery",
+    )
+
+
+PIR_STATES = {"binary_sensor.pir": "off", "sensor.pir_battery": "80"}
+
+
+def _load_states(hass, states):
+    """What Home Assistant does when an integration (re)loads its entities."""
+    for entity_id in states:
+        hass.states.async_set(entity_id, STATE_UNAVAILABLE, {"restored": True})
+    for entity_id, value in states.items():
+        hass.states.async_set(entity_id, value)
+
+
+async def _restart(hass, entry, states):
+    """Restart: Tuya Health starts again and every entity is written again."""
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    _load_states(hass, states)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    return hass.data[DOMAIN][entry.entry_id]
+
+
+async def test_restart_does_not_reset_battery_silence(hass, no_udp, freezer):
+    """A dead battery device becomes stale even if HA restarts every day."""
+    _add_pir(hass)
+    _load_states(hass, PIR_STATES)
+    entry, coord = await _setup(hass, {})
+    assert coord.data["bfpir"].diagnosis == "ok"
+
+    freezer.tick(20 * 3600)
+    coord = await _restart(hass, entry, PIR_STATES)
+    assert coord.data["bfpir"].diagnosis == "ok"  # 20 h of silence
+
+    freezer.tick(5 * 3600)
+    await _refresh(hass, coord)
+    assert coord.data["bfpir"].diagnosis == "stale"  # 25 h, restart in between
+
+
+async def test_restart_does_not_reset_never_heard_device(hass, no_udp, freezer):
+    """A battery device that never reported gets one full period, not one per restart."""
+    tuya = MockConfigEntry(domain="tuya", data={})
+    tuya.add_to_hass(hass)
+    _add_device(hass, tuya, "tuya", "bfquiet", "sensor.quiet", "Quiet")
+    states = {"sensor.quiet": STATE_UNAVAILABLE}
+    _load_states(hass, states)
+    entry, coord = await _setup(hass, {"battery_devices": ["bfquiet"]})
+    assert coord.data["bfquiet"].diagnosis == "sleeping"
+
+    freezer.tick(20 * 3600)
+    coord = await _restart(hass, entry, states)
+    freezer.tick(5 * 3600)
+    await _refresh(hass, coord)
+    assert coord.data["bfquiet"].diagnosis == "stale"
+
+
+async def test_contacts_are_saved_while_running(hass, no_udp, freezer, hass_storage):
+    """The contacts must survive a power cut, not only a clean shutdown."""
+    _add_pir(hass)
+    _load_states(hass, PIR_STATES)
+    await _setup(hass, {})
+    for _ in range(40):  # 20 minutes of normal operation
+        freezer.tick(30)
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done()
+    assert "bfpir" in hass_storage["tuya_health.last_contact"]["data"]["last_contact"]
+
+
+async def test_real_reports_after_restart_count(hass, no_udp, freezer):
+    """A new value, or any report once things settle, still counts after a restart."""
+    _add_pir(hass)
+    _load_states(hass, PIR_STATES)
+    entry, coord = await _setup(hass, {})
+
+    # The value changed while HA was down: that is a real report
+    freezer.tick(20 * 3600)
+    coord = await _restart(hass, entry, {**PIR_STATES, "sensor.pir_battery": "79"})
+    freezer.tick(20 * 3600)
+    await _refresh(hass, coord)
+    assert coord.data["bfpir"].diagnosis == "ok"
+
+    # Same value again, long after loading: a real report too
+    hass.states.async_set("binary_sensor.pir", "off")
+    await _refresh(hass, coord)
+    freezer.tick(20 * 3600)
+    await _refresh(hass, coord)
+    assert coord.data["bfpir"].diagnosis == "ok"
+
+    # A sleeping device that wakes up with the same value is a real report
+    hass.states.async_set("binary_sensor.pir", STATE_UNAVAILABLE)
+    await _refresh(hass, coord)
+    hass.states.async_set("binary_sensor.pir", "off")
+    await _refresh(hass, coord)
+    freezer.tick(20 * 3600)
+    await _refresh(hass, coord)
+    assert coord.data["bfpir"].diagnosis == "ok"
+
+
+async def test_reloading_the_tuya_integration_does_not_count(hass, no_udp, freezer):
+    """Reloading only the Tuya integration writes cached values too."""
+    _add_pir(hass)
+    _load_states(hass, PIR_STATES)
+    _, coord = await _setup(hass, {})
+    freezer.tick(20 * 3600)
+    await _refresh(hass, coord)
+    _load_states(hass, PIR_STATES)
+    await _refresh(hass, coord)
+    freezer.tick(5 * 3600)
+    await _refresh(hass, coord)
+    assert coord.data["bfpir"].diagnosis == "stale"
+
+
+async def test_upgrade_keeps_the_stored_contact(hass, no_udp, freezer, hass_storage):
+    """Data saved by v0.1.7 has no entity values: the first start is not a report."""
+    hass_storage["tuya_health.last_contact"] = {
+        "version": 1,
+        "minor_version": 1,
+        "key": "tuya_health.last_contact",
+        "data": {"last_contact": {"bfpir": time.time() - 30 * 3600}},
+    }
+    _add_pir(hass)
+    _load_states(hass, PIR_STATES)
+    _, coord = await _setup(hass, {})
+    assert coord.data["bfpir"].diagnosis == "stale"

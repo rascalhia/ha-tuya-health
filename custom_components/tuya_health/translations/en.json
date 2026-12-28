@@ -19,7 +19,7 @@
           "providers": "Integrations to monitor",
           "grace_period": "Grace period before flagging a problem",
           "broadcast_timeout": "Time without broadcast before a device is considered gone from the LAN",
-          "excluded_devices": "Ignored devices (e.g. battery devices that sleep)",
+          "excluded_devices": "Ignored devices",
           "battery_timeout": "Silence allowed for battery devices",
           "battery_devices": "Treat as battery powered (besides auto-detected)",
           "contact_interval": "Last contact sensor update interval",

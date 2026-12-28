@@ -19,7 +19,7 @@
           "providers": "Integrações a monitorar",
           "grace_period": "Carência antes de virar problema",
           "broadcast_timeout": "Tempo sem broadcast para considerar que sumiu da rede",
-          "excluded_devices": "Aparelhos ignorados (ex.: os que dormem a bateria)",
+          "excluded_devices": "Aparelhos ignorados",
           "battery_timeout": "Prazo sem sinal para aparelhos a bateria",
           "battery_devices": "Tratar como a bateria (além dos detectados)",
           "contact_interval": "Intervalo de atualização do sensor de último contato",
