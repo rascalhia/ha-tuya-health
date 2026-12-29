@@ -79,6 +79,10 @@ class TuyaDeviceHealth:
 
     @property
     def problem(self) -> bool:
+        if self.diagnosis == DIAG_IP_CHANGED and self.connected:
+            # Fixed IPs are not required: a new one only matters if the
+            # integration loses the device because of it.
+            return False
         return self.diagnosis in PROBLEM_DIAGNOSES
 
 
@@ -394,8 +398,8 @@ class TuyaHealthCoordinator(DataUpdateCoordinator[dict[str, TuyaDeviceHealth]]):
         )
 
         if h.connected:
-            # Still connected but announcing another IP: the local integration
-            # will lose it on the next reconnect. Warn ahead of time.
+            # Still connected but announcing another IP: shown in the diagnosis,
+            # but not a problem unless the connection is lost.
             return DIAG_IP_CHANGED if ip_changed else DIAG_OK
 
         # Disconnected. Respect the grace period (normal Wi-Fi hiccups).

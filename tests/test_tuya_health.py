@@ -894,3 +894,22 @@ async def test_ip_change_raises_no_issue(hass, no_udp, freezer):
         await _refresh(hass, coord)
     assert coord.data["bfplug"].diagnosis == "ip_changed"
     assert not ir.async_get(hass).issues
+
+
+async def test_ip_change_is_a_problem_only_when_disconnected(hass, no_udp, freezer):
+    _add_plug(hass)
+    entry, coord = await _setup(hass, {})
+    summary = f"{entry.entry_id}_devices_with_problems"
+    coord._on_broadcast(Broadcast("bfplug", "192.0.2.99", "3.3", None, time.time(), {}))
+    await _refresh(hass, coord)
+    assert coord.data["bfplug"].diagnosis == "ip_changed"
+    assert _state(hass, entry, "bfplug_problem")[0].state == "off"
+    assert _state(hass, entry, summary)[0].state == "0"
+
+    hass.states.async_set("switch.plug", STATE_UNAVAILABLE)
+    await _refresh(hass, coord)
+    freezer.tick(4 * 60)
+    await _refresh(hass, coord)
+    assert coord.data["bfplug"].diagnosis == "ip_changed"
+    assert _state(hass, entry, "bfplug_problem")[0].state == "on"
+    assert _state(hass, entry, summary)[0].state == "1"
