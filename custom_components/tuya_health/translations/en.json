@@ -169,5 +169,15 @@
         }
       }
     }
+  },
+  "issues": {
+    "local_key": {
+      "title": "{name} refuses the local connection",
+      "description": "**{name}** is on your network at `{ip}`, but {integration} can't connect to it. The most common cause is a changed local key: it changes every time the device is paired again in the Tuya or Smart Life app.\n\nWhat to do:\n1. Get the current local key of the device from the Tuya IoT platform, or with the method you used when you added it.\n2. Update it in the {integration} settings of this device.\n3. If the key is already right, close the Tuya or Smart Life app on your phones: many devices accept only one local connection at a time. Then turn the device off and on.\n\nThis issue goes away by itself once {integration} connects again."
+    },
+    "protocol_version": {
+      "title": "{name} uses another protocol version",
+      "description": "**{name}** is on your network at `{ip}`, but {integration} can't connect to it. It is configured with protocol version **{configured}**, and the device announces **{announced}**. This often happens after a firmware update.\n\nWhat to do:\n1. Change the protocol version of this device to {announced} in the {integration} settings.\n2. If it still doesn't connect, update its local key too: it changes every time the device is paired again.\n\nThis issue goes away by itself once {integration} connects again."
+    }
   }
 }

@@ -24,17 +24,10 @@ from .const import (
     DEFAULT_CONTACT_SENSOR,
     DEFAULT_GRACE_PERIOD,
     DOMAIN,
+    PROVIDER_NAMES,
     PROVIDERS,
 )
 from .providers import discover, installed_providers
-
-PROVIDER_LABELS = {
-    "localtuya": "LocalTuya",
-    "tuya_local": "Tuya Local",
-    "xtend_tuya": "Xtend Tuya",
-    "tuya": "Tuya (official)",
-    "tuya_room_vacuum": "Tuya Room Vacuum",
-}
 
 
 class TuyaHealthConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
@@ -53,7 +46,7 @@ class TuyaHealthConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             step_id="user",
             description_placeholders={
                 "found": ", ".join(
-                    PROVIDER_LABELS[p] for p in installed_providers(self.hass)
+                    PROVIDER_NAMES[p] for p in installed_providers(self.hass)
                 )
             },
         )
@@ -75,7 +68,7 @@ class TuyaHealthOptionsFlow(config_entries.OptionsFlow):
 
         devices: dict[str, str] = {}
         for dev in discover(self.hass, installed):
-            label = f"{dev.name} ({PROVIDER_LABELS.get(dev.provider, dev.provider)})"
+            label = f"{dev.name} ({PROVIDER_NAMES.get(dev.provider, dev.provider)})"
             devices.setdefault(dev.dev_id, label)
         device_options = [
             selector.SelectOptionDict(value=k, label=v)
@@ -87,7 +80,7 @@ class TuyaHealthOptionsFlow(config_entries.OptionsFlow):
                 vol.Required(CONF_PROVIDERS, default=chosen): selector.SelectSelector(
                     selector.SelectSelectorConfig(
                         options=[
-                            selector.SelectOptionDict(value=p, label=PROVIDER_LABELS[p])
+                            selector.SelectOptionDict(value=p, label=PROVIDER_NAMES[p])
                             for p in installed
                         ],
                         multiple=True,

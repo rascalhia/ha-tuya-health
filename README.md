@@ -59,6 +59,16 @@ Battery devices are handled separately (see below), with two extra states: `slee
 
 A device only counts as having a problem after the **grace period** (default: 3 min). For the first few minutes after Home Assistant starts, the diagnosis is `starting`.
 
+To tell a device that refuses the connection from one that was just unplugged, `key_or_protocol` and `cloud_unreachable` need a broadcast received after the connection was lost.
+
+## Repairs
+
+When a device stays in `key_or_protocol` for 15 minutes, Home Assistant shows a notice under **Settings → System → Repairs** with what to do: update the local key, or change the protocol version when the device announces a different one. The notice goes away by itself once the device connects again.
+
+<img src="https://raw.githubusercontent.com/rascalhia/ha-tuya-health/main/assets/screenshots/repair.png" alt="Repair notice for a plug that refuses the local connection, with the steps to fix it" width="500">
+
+An IP change doesn't raise a notice, since it is routine on networks without fixed DHCP leases. It is still shown by the *Connection diagnosis* sensor.
+
 ## Battery devices
 
 Battery devices sleep between reports, don't broadcast on the LAN and may show as `unavailable` while they doze. Judging them like a smart plug would flag them all the time, so Tuya Health treats them differently:

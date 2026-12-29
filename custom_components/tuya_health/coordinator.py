@@ -15,6 +15,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
 from .const import (
+    ALIVE_MARGIN_SECONDS,
     CONF_BATTERY_DEVICES,
     CONF_BATTERY_TIMEOUT,
     CONF_BROADCAST_TIMEOUT,
@@ -43,6 +44,7 @@ from .const import (
     STORAGE_VERSION,
     UPDATE_INTERVAL_SECONDS,
 )
+from .issues import KeyIssues
 from .providers import DiscoveredDevice, discover, installed_providers
 from .udp import Broadcast, BroadcastListener
 
@@ -124,6 +126,7 @@ class TuyaHealthCoordinator(DataUpdateCoordinator[dict[str, TuyaDeviceHealth]]):
         self._waiting_since: dict[str, float] = {}
         self._next_save = 0.0
         self._store: Store = Store(hass, STORAGE_VERSION, STORAGE_KEY)
+        self._issues = KeyIssues(hass)
         self._unsub_state = None
         self._tracked_entities: set[str] = set()
         self.started_at = time.time()
@@ -145,6 +148,7 @@ class TuyaHealthCoordinator(DataUpdateCoordinator[dict[str, TuyaDeviceHealth]]):
 
     async def async_stop(self) -> None:
         self.listener.stop()
+        self._issues.clear()
         if self._unsub_state:
             self._unsub_state()
             self._unsub_state = None
@@ -370,6 +374,7 @@ class TuyaHealthCoordinator(DataUpdateCoordinator[dict[str, TuyaDeviceHealth]]):
                 health.last_seen = _ts(last)
             result[dev_id] = health
 
+        self._issues.update(result, now)
         self._track_entities(all_entities)
         self._schedule_save(now)
         return result
@@ -403,7 +408,8 @@ class TuyaHealthCoordinator(DataUpdateCoordinator[dict[str, TuyaDeviceHealth]]):
 
         if ip_changed:
             return DIAG_IP_CHANGED
-        if bc_fresh:
+        heard = self._broadcasts.get(h.dev_id)
+        if bc_fresh and heard and heard.received_at > since + ALIVE_MARGIN_SECONDS:
             # Alive on the LAN but the integration cannot reach it
             if h.has_local_source:
                 return DIAG_KEY_OR_PROTOCOL  # local key changed or wrong version

@@ -21,6 +21,14 @@ PROVIDERS = [
     PROVIDER_TUYA_ROOM_VACUUM,
 ]
 
+PROVIDER_NAMES = {
+    "localtuya": "LocalTuya",
+    "tuya_local": "Tuya Local",
+    "xtend_tuya": "Xtend Tuya",
+    "tuya": "Tuya (official)",
+    "tuya_room_vacuum": "Tuya Room Vacuum",
+}
+
 # Options
 CONF_PROVIDERS = "providers"
 CONF_BROADCAST_TIMEOUT = (
@@ -87,6 +95,13 @@ PROBLEM_DIAGNOSES = {
 # Right after an integration loads, Home Assistant writes every entity again
 # with its cached value. During this time only a changed value is a real report.
 LOAD_SETTLE_SECONDS = 120
+
+# A broadcast only proves that a lost device is still on the LAN if it came
+# clearly after the loss: the last one before being unplugged is recent too.
+ALIVE_MARGIN_SECONDS = 60
+
+# How long a device must refuse the local connection before a repair issue
+ISSUE_DELAY_SECONDS = 15 * 60
 
 STORAGE_VERSION = 1
 SAVE_INTERVAL_SECONDS = 15 * 60
