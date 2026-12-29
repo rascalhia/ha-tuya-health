@@ -8,8 +8,8 @@ import logging
 import time
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import STATE_UNAVAILABLE
-from homeassistant.core import Event, HomeAssistant, callback
+from homeassistant.const import ATTR_RESTORED, STATE_UNAVAILABLE, STATE_UNKNOWN
+from homeassistant.core import Event, HomeAssistant, State, callback
 from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
@@ -36,7 +36,9 @@ from .const import (
     DIAG_STALE,
     DIAG_STARTING,
     DOMAIN,
+    LOAD_SETTLE_SECONDS,
     PROBLEM_DIAGNOSES,
+    SAVE_INTERVAL_SECONDS,
     STORAGE_KEY,
     STORAGE_VERSION,
     UPDATE_INTERVAL_SECONDS,
@@ -113,6 +115,14 @@ class TuyaHealthCoordinator(DataUpdateCoordinator[dict[str, TuyaDeviceHealth]]):
         self._last_connected: dict[str, float] = {}
         self._prev_connected: dict[str, bool | None] = {}
         self._unavailable_since: dict[str, float] = {}
+        # Battery devices: last value of each entity, to tell a real report from
+        # a cached value written again when Home Assistant starts...
+        self._last_values: dict[str, str] = {}
+        # ...when each entity was loaded in this run...
+        self._loaded_at: dict[str, float] = {}
+        # ...and since when we wait for a device that never reported
+        self._waiting_since: dict[str, float] = {}
+        self._next_save = 0.0
         self._store: Store = Store(hass, STORAGE_VERSION, STORAGE_KEY)
         self._unsub_state = None
         self._tracked_entities: set[str] = set()
@@ -127,6 +137,10 @@ class TuyaHealthCoordinator(DataUpdateCoordinator[dict[str, TuyaDeviceHealth]]):
         self._last_connected = {
             k: float(v) for k, v in stored.get("last_connected", {}).items()
         }
+        self._last_values = dict(stored.get("last_values", {}))
+        self._waiting_since = {
+            k: float(v) for k, v in stored.get("waiting_since", {}).items()
+        }
         await self.listener.start()
 
     async def async_stop(self) -> None:
@@ -140,7 +154,19 @@ class TuyaHealthCoordinator(DataUpdateCoordinator[dict[str, TuyaDeviceHealth]]):
         return {
             "last_contact": self._last_contact,
             "last_connected": self._last_connected,
+            "last_values": self._last_values,
+            "waiting_since": self._waiting_since,
         }
+
+    def _schedule_save(self, now: float) -> None:
+        """Save at most once per interval.
+
+        Every call to async_delay_save pushes the write back, so calling it on
+        each refresh would only ever write on a clean shutdown.
+        """
+        if now >= self._next_save:
+            self._next_save = now + SAVE_INTERVAL_SECONDS
+            self._store.async_delay_save(self._store_data, 1)
 
     # ---------------------------------------------------------------- options
     @property
@@ -219,6 +245,9 @@ class TuyaHealthCoordinator(DataUpdateCoordinator[dict[str, TuyaDeviceHealth]]):
         def _changed(event: Event) -> None:
             old = event.data.get("old_state")
             new = event.data.get("new_state")
+            if new is None or new.attributes.get(ATTR_RESTORED):
+                # Its integration was unloaded: what comes next is a new load
+                self._loaded_at.pop(event.data["entity_id"], None)
             was = old is not None and old.state == STATE_UNAVAILABLE
             now = new is not None and new.state == STATE_UNAVAILABLE
             if was != now:
@@ -227,6 +256,35 @@ class TuyaHealthCoordinator(DataUpdateCoordinator[dict[str, TuyaDeviceHealth]]):
         self._unsub_state = async_track_state_change_event(
             self.hass, list(entity_ids), _changed
         )
+
+    def _battery_report(
+        self, dev_id: str, states: list[State], now: float
+    ) -> float | None:
+        """Time of the last real report among the entities of a battery device.
+
+        When Home Assistant starts, or an integration is reloaded, every entity
+        is written again with its cached value. Counting that as a report would
+        restart the silence of a dead device on every restart.
+        """
+        never_heard = dev_id not in self._last_contact
+        reports: list[float] = []
+        for state in states:
+            if state.attributes.get(ATTR_RESTORED):
+                self._loaded_at.pop(state.entity_id, None)
+                continue
+            loaded_at = self._loaded_at.setdefault(state.entity_id, now)
+            if state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
+                continue
+            previous = self._last_values.get(state.entity_id)
+            self._last_values[state.entity_id] = state.state
+            reported = state.last_reported.timestamp()
+            if (
+                never_heard
+                or (previous is not None and previous != state.state)
+                or reported > loaded_at + LOAD_SETTLE_SECONDS
+            ):
+                reports.append(reported)
+        return max(reports, default=None)
 
     # ----------------------------------------------------------------- update
     async def _async_update_data(self) -> dict[str, TuyaDeviceHealth]:
@@ -251,19 +309,26 @@ class TuyaHealthCoordinator(DataUpdateCoordinator[dict[str, TuyaDeviceHealth]]):
             connected = bool(available) if entity_ids else None
             battery = dev_id in forced_battery or any(d.battery for d in items)
 
-            # Last time any entity of the device reported a value (even unchanged)
-            reports = [s.last_reported.timestamp() for s in available]
-            last_report = max(reports) if reports else None
-
             if battery:
                 # Being "available" says little for a sleeping device: only a
                 # real report counts as contact.
-                if last_report:
+                report = self._battery_report(
+                    dev_id, [s for s in states if s is not None], now
+                )
+                if report:
                     self._last_contact[dev_id] = max(
-                        last_report, self._last_contact.get(dev_id, 0)
+                        report, self._last_contact.get(dev_id, 0)
                     )
-            elif connected:
-                self._last_contact[dev_id] = now
+                if dev_id not in self._last_contact:
+                    self._waiting_since.setdefault(dev_id, now)
+                last_report = self._last_contact.get(dev_id)
+            else:
+                # Last time any entity reported a value (even unchanged)
+                last_report = max(
+                    (s.last_reported.timestamp() for s in available), default=None
+                )
+                if connected:
+                    self._last_contact[dev_id] = now
             if connected:
                 self._last_connected[dev_id] = now
                 self._unavailable_since.pop(dev_id, None)
@@ -306,7 +371,7 @@ class TuyaHealthCoordinator(DataUpdateCoordinator[dict[str, TuyaDeviceHealth]]):
             result[dev_id] = health
 
         self._track_entities(all_entities)
-        self._store.async_delay_save(self._store_data, 60)
+        self._schedule_save(now)
         return result
 
     def _diagnose(self, h: TuyaDeviceHealth, bc_fresh: bool, now: float) -> str:
@@ -350,7 +415,8 @@ class TuyaHealthCoordinator(DataUpdateCoordinator[dict[str, TuyaDeviceHealth]]):
         last = self._last_contact.get(h.dev_id)
         if last is not None and now - last < self.battery_timeout * 3600:
             return DIAG_OK if h.connected else DIAG_SLEEPING
-        if last is None and now - self.started_at < self.battery_timeout * 3600:
+        waiting = self._waiting_since.get(h.dev_id, now)
+        if last is None and now - waiting < self.battery_timeout * 3600:
             # Never heard from it since we started tracking: give it a full period
             return DIAG_SLEEPING
         return DIAG_STALE
