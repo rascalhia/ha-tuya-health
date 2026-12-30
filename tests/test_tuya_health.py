@@ -913,3 +913,28 @@ async def test_ip_change_is_a_problem_only_when_disconnected(hass, no_udp, freez
     assert coord.data["bfplug"].diagnosis == "ip_changed"
     assert _state(hass, entry, "bfplug_problem")[0].state == "on"
     assert _state(hass, entry, summary)[0].state == "1"
+
+
+async def test_options_flow(hass, no_udp):
+    """The options dialog opens, lists the devices and saves."""
+    _add_plug(hass)
+    entry, _ = await _setup(hass, {})
+    r = await hass.config_entries.options.async_init(entry.entry_id)
+    assert r["type"] == "form"
+    r = await hass.config_entries.options.async_configure(
+        r["flow_id"],
+        {
+            "providers": ["localtuya"],
+            "grace_period": 5,
+            "broadcast_timeout": 10,
+            "last_contact_sensor": False,
+            "contact_interval": 15,
+            "battery_timeout": 48,
+            "battery_devices": [],
+            "excluded_devices": ["bfplug"],
+        },
+    )
+    assert r["type"] == "create_entry"
+    await hass.async_block_till_done()
+    assert entry.options["battery_timeout"] == 48
+    assert hass.data[DOMAIN][entry.entry_id].data == {}
