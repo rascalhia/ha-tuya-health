@@ -169,5 +169,15 @@
         }
       }
     }
+  },
+  "issues": {
+    "local_key": {
+      "title": "{name} recusa a conexão local",
+      "description": "**{name}** está na sua rede em `{ip}`, mas o {integration} não consegue se conectar. A causa mais comum é a local key ter mudado: ela muda toda vez que o aparelho é pareado de novo no app Tuya ou Smart Life.\n\nO que fazer:\n1. Obtenha a local key atual do aparelho na plataforma Tuya IoT, ou pelo método que você usou ao adicioná-lo.\n2. Atualize a chave deste aparelho nas configurações do {integration}.\n3. Se a chave já estiver certa, feche o app Tuya ou Smart Life nos celulares: muitos aparelhos aceitam só uma conexão local por vez. Depois, desligue e ligue o aparelho.\n\nEste aviso some sozinho quando o {integration} voltar a se conectar."
+    },
+    "protocol_version": {
+      "title": "{name} usa outra versão de protocolo",
+      "description": "**{name}** está na sua rede em `{ip}`, mas o {integration} não consegue se conectar. Ele está cadastrado com a versão de protocolo **{configured}**, e o aparelho anuncia a **{announced}**. Isso costuma acontecer depois de uma atualização de firmware.\n\nO que fazer:\n1. Mude a versão de protocolo deste aparelho para {announced} nas configurações do {integration}.\n2. Se ainda não conectar, atualize também a local key: ela muda toda vez que o aparelho é pareado de novo.\n\nEste aviso some sozinho quando o {integration} voltar a se conectar."
+    }
   }
 }

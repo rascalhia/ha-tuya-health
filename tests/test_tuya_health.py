@@ -12,6 +12,7 @@ from homeassistant.config_entries import ConfigEntryDisabler
 from homeassistant.const import STATE_UNAVAILABLE
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import issue_registry as ir
 import pytest
 from pytest_homeassistant_custom_component.common import (
     MockConfigEntry,
@@ -170,7 +171,7 @@ async def test_localtuya_flow(hass, no_udp):
     assert _state(hass, entry, "bf123abc_diagnosis")[0].state == "offline"
 
     coord._on_broadcast(
-        Broadcast("bf123abc", "192.0.2.51", "3.4", None, time.time(), {})
+        Broadcast("bf123abc", "192.0.2.51", "3.4", None, time.time() + 120, {})
     )
     await _refresh(hass, coord)
     st = _state(hass, entry, "bf123abc_diagnosis")[0]
@@ -255,7 +256,7 @@ async def test_other_providers(hass, no_udp):
     await _refresh(hass, coord)
     assert coord.data["eb555cloud"].diagnosis == "offline"
     coord._on_broadcast(
-        Broadcast("eb555cloud", "192.0.2.88", "3.3", None, time.time(), {})
+        Broadcast("eb555cloud", "192.0.2.88", "3.3", None, time.time() + 120, {})
     )
     await _refresh(hass, coord)
     assert coord.data["eb555cloud"].diagnosis == "cloud_unreachable"
@@ -636,7 +637,9 @@ async def test_tuya_room_vacuum(hass, no_udp):
     assert coord.data["bfvac"].diagnosis == "offline"
 
     # Seen on the LAN at its configured IP: local key or protocol problem
-    coord._on_broadcast(Broadcast("bfvac", "192.0.2.40", "3.3", None, time.time(), {}))
+    coord._on_broadcast(
+        Broadcast("bfvac", "192.0.2.40", "3.3", None, time.time() + 120, {})
+    )
     await _refresh(hass, coord)
     assert coord.data["bfvac"].diagnosis == "key_or_protocol"
 
@@ -786,3 +789,127 @@ async def test_upgrade_keeps_the_stored_contact(hass, no_udp, freezer, hass_stor
     _load_states(hass, PIR_STATES)
     _, coord = await _setup(hass, {})
     assert coord.data["bfpir"].diagnosis == "stale"
+
+
+def _add_plug(hass, version="3.3"):
+    """A LocalTuya plug, connected."""
+    lt = MockConfigEntry(
+        domain="localtuya",
+        data={
+            "devices": {
+                "bfplug": {
+                    "device_id": "bfplug",
+                    "friendly_name": "Plug",
+                    "host": "192.0.2.5",
+                    "protocol_version": version,
+                }
+            }
+        },
+    )
+    lt.add_to_hass(hass)
+    _add_device(hass, lt, "localtuya", "local_bfplug", "switch.plug", "Plug")
+    hass.states.async_set("switch.plug", "on")
+
+
+async def _run(hass, coord, freezer, minutes, broadcasting, version="3.3"):
+    """Let time pass, with the plug announcing itself on the LAN or not."""
+    for _ in range(minutes):
+        freezer.tick(60)
+        if broadcasting:
+            coord._on_broadcast(
+                Broadcast("bfplug", "192.0.2.5", version, None, time.time(), {})
+            )
+        await _refresh(hass, coord)
+
+
+async def test_unplugged_device_is_not_a_key_problem(hass, no_udp, freezer):
+    """Its last broadcast is still recent, but it came from before the loss."""
+    _add_plug(hass)
+    _, coord = await _setup(hass, {})
+    await _run(hass, coord, freezer, 5, broadcasting=True)
+    hass.states.async_set("switch.plug", STATE_UNAVAILABLE)
+    await _refresh(hass, coord)
+    for _ in range(12):
+        await _run(hass, coord, freezer, 1, broadcasting=False)
+        assert coord.data["bfplug"].diagnosis in ("ok", "offline")
+    assert coord.data["bfplug"].diagnosis == "offline"
+
+
+def _issue(hass):
+    return ir.async_get(hass).async_get_issue(DOMAIN, "key_or_protocol_bfplug")
+
+
+async def test_local_key_issue(hass, no_udp, freezer):
+    """Raised after 15 minutes, withdrawn when the device connects again."""
+    _add_plug(hass)
+    _, coord = await _setup(hass, {})
+    await _run(hass, coord, freezer, 5, broadcasting=True)
+
+    hass.states.async_set("switch.plug", STATE_UNAVAILABLE)
+    await _refresh(hass, coord)
+    await _run(hass, coord, freezer, 10, broadcasting=True)
+    assert coord.data["bfplug"].diagnosis == "key_or_protocol"
+    assert _issue(hass) is None  # too early
+
+    await _run(hass, coord, freezer, 10, broadcasting=True)
+    issue = _issue(hass)
+    assert issue.translation_key == "local_key"
+    assert issue.translation_placeholders == {
+        "name": "Plug",
+        "integration": "LocalTuya",
+        "ip": "192.0.2.5",
+    }
+
+    hass.states.async_set("switch.plug", "on")
+    await _refresh(hass, coord)
+    assert _issue(hass) is None
+
+
+async def test_protocol_version_issue_and_unload(hass, no_udp, freezer):
+    """A different announced version gets its own text; unloading withdraws it."""
+    _add_plug(hass, version="3.3")
+    entry, coord = await _setup(hass, {})
+    hass.states.async_set("switch.plug", STATE_UNAVAILABLE)
+    await _refresh(hass, coord)
+    await _run(hass, coord, freezer, 25, broadcasting=True, version="3.4")
+    issue = _issue(hass)
+    assert issue.translation_key == "protocol_version"
+    assert issue.translation_placeholders["configured"] == "3.3"
+    assert issue.translation_placeholders["announced"] == "3.4"
+
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    assert _issue(hass) is None
+
+
+async def test_ip_change_raises_no_issue(hass, no_udp, freezer):
+    """An IP change is routine with dynamic DHCP: diagnosis only, no notice."""
+    _add_plug(hass)
+    _, coord = await _setup(hass, {})
+    hass.states.async_set("switch.plug", STATE_UNAVAILABLE)
+    for _ in range(30):
+        freezer.tick(60)
+        coord._on_broadcast(
+            Broadcast("bfplug", "192.0.2.99", "3.3", None, time.time(), {})
+        )
+        await _refresh(hass, coord)
+    assert coord.data["bfplug"].diagnosis == "ip_changed"
+    assert not ir.async_get(hass).issues
+
+
+async def test_ip_change_is_a_problem_only_when_disconnected(hass, no_udp, freezer):
+    _add_plug(hass)
+    entry, coord = await _setup(hass, {})
+    summary = f"{entry.entry_id}_devices_with_problems"
+    coord._on_broadcast(Broadcast("bfplug", "192.0.2.99", "3.3", None, time.time(), {}))
+    await _refresh(hass, coord)
+    assert coord.data["bfplug"].diagnosis == "ip_changed"
+    assert _state(hass, entry, "bfplug_problem")[0].state == "off"
+    assert _state(hass, entry, summary)[0].state == "0"
+
+    hass.states.async_set("switch.plug", STATE_UNAVAILABLE)
+    await _refresh(hass, coord)
+    freezer.tick(4 * 60)
+    await _refresh(hass, coord)
+    assert coord.data["bfplug"].diagnosis == "ip_changed"
+    assert _state(hass, entry, "bfplug_problem")[0].state == "on"
+    assert _state(hass, entry, summary)[0].state == "1"

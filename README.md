@@ -29,7 +29,7 @@ The summary of all your devices:
 
 <img src="https://raw.githubusercontent.com/rascalhia/ha-tuya-health/main/assets/screenshots/summary.png" alt="Tuya Health device page with 3 devices with problems and 12 monitored devices" width="560">
 
-A plug that is still connected, but now announces a different IP than the one configured in LocalTuya:
+A plug that LocalTuya lost because it got a new IP:
 
 <img src="https://raw.githubusercontent.com/rascalhia/ha-tuya-health/main/assets/screenshots/device.png" alt="Diagnostic section of a plug, with the connection diagnosis showing IP changed" width="560">
 
@@ -48,7 +48,7 @@ Tuya Health never opens a connection to your devices. Port 6668 stays with your 
 | Integration status | Broadcast | Broadcast IP | Diagnosis |
 |---|---|---|---|
 | connected | — | same, or no broadcast | `ok` |
-| connected | yes | different from configured | `ip_changed` (early warning) |
+| connected | yes | different from configured | `ip_changed` (information only, not a problem) |
 | lost | yes | different | `ip_changed` |
 | lost (local integration) | yes | same | `key_or_protocol` (local key changed or wrong version) |
 | lost (cloud integration only) | yes | — | `cloud_unreachable` (device is on the LAN, the cloud path is broken) |
@@ -58,6 +58,16 @@ Tuya Health never opens a connection to your devices. Port 6668 stays with your 
 Battery devices are handled separately (see below), with two extra states: `sleeping` (not a problem) and `stale`.
 
 A device only counts as having a problem after the **grace period** (default: 3 min). For the first few minutes after Home Assistant starts, the diagnosis is `starting`.
+
+To tell a device that refuses the connection from one that was just unplugged, `key_or_protocol` and `cloud_unreachable` need a broadcast received after the connection was lost.
+
+## Repairs
+
+When a device stays in `key_or_protocol` for 15 minutes, Home Assistant shows a notice under **Settings → System → Repairs** with what to do: update the local key, or change the protocol version when the device announces a different one. The notice goes away by itself once the device connects again.
+
+<img src="https://raw.githubusercontent.com/rascalhia/ha-tuya-health/main/assets/screenshots/repair.png" alt="Repair notice for a plug that refuses the local connection, with the steps to fix it" width="500">
+
+An IP change doesn't raise a notice, since it is routine on networks without fixed DHCP leases. The *Connection diagnosis* sensor still shows it, and it only counts as a problem if the integration also loses the device.
 
 ## Battery devices
 
