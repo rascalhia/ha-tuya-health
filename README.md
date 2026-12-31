@@ -101,6 +101,8 @@ There are also two summary sensors on the "Tuya Health" device:
 
 ## Installation
 
+Requires Home Assistant 2025.8 or newer. The tests run on that release and on the latest one, every week and on every change.
+
 1. HACS → Custom repositories → `https://github.com/rascalhia/ha-tuya-health`, category **Integration**. Alternatively, copy `custom_components/tuya_health` into `/config/custom_components/`.
 2. Restart Home Assistant.
 3. Settings → Devices & services → Add integration → **Tuya Health**.

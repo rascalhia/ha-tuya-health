@@ -259,7 +259,11 @@ class TuyaHealthCoordinator(DataUpdateCoordinator[dict[str, TuyaDeviceHealth]]):
             was = old is not None and old.state == STATE_UNAVAILABLE
             now = new is not None and new.state == STATE_UNAVAILABLE
             if was != now:
-                self.hass.async_create_task(self.async_request_refresh())
+                # Not eager: when several entities are reloaded at once, every
+                # event has to be handled before the states are read again.
+                self.hass.async_create_task(
+                    self.async_request_refresh(), eager_start=False
+                )
 
         self._unsub_state = async_track_state_change_event(
             self.hass, list(entity_ids), _changed
