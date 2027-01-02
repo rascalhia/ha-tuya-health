@@ -15,7 +15,7 @@ permissions:
 jobs:
   # hassfest, HACS, ruff and the tests on the minimum, stable and beta Home Assistant
   validate:
-    uses: rascalhia/ha-base/.github/workflows/validate.yml@validacao-comum
+    uses: rascalhia/ha-base/.github/workflows/validate.yml@v1.0.0
     with:
       # brands is only required for the default HACS store
       hacs-ignore: brands
