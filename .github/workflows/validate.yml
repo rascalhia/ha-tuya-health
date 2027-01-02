@@ -13,74 +13,9 @@ permissions:
   contents: read
 
 jobs:
-  hassfest:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: home-assistant/actions/hassfest@master
-
-  hacs:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: hacs/action@main
-        with:
-          category: integration
-          # brands is only required for the default HACS store
-          ignore: brands
-
-  lint:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.14"
-      - run: pip install "$(grep '^ruff==' requirements_test.txt)"
-      - run: ruff check --output-format=github .
-      - run: ruff format --check .
-
-  tests:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.14"
-      - run: pip install -r requirements_test.txt
-      - name: Align dependencies with the versions pinned by Home Assistant
-        run: |
-          constraints=$(python -c "from pathlib import Path; import homeassistant; print(Path(homeassistant.__file__).parent / 'package_constraints.txt')")
-          pip install -r requirements_test.txt -c "$constraints"
-      - run: pytest tests -q
-
-  # The "tests" job uses the release pinned by the test library, which can be
-  # months old. This one uses what users get today.
-  tests-latest:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.14"
-      - run: pip install -r requirements_test.txt
-      - name: Upgrade to the latest Home Assistant
-        run: |
-          pip install --upgrade --no-deps homeassistant
-          constraints=$(python -c "from importlib.util import find_spec; from pathlib import Path; print(Path(find_spec('homeassistant').origin).parent / 'package_constraints.txt')")
-          cp "$constraints" /tmp/constraints.txt
-          # pip warns that the test library wants an older release: expected
-          pip install homeassistant -c /tmp/constraints.txt
-          python -c "from homeassistant.const import __version__; print('::notice::Tested on Home Assistant', __version__)"
-      - run: python tests/run_on_latest.py tests -q
-
-  # The oldest release that hacs.json allows
-  tests-minimum:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.13"
-      # 0.13.269 is the test library for Home Assistant 2025.8.0
-      - run: pip install pytest-homeassistant-custom-component==0.13.269 "pycares<5"
-      - run: pytest tests -q
+  # hassfest, HACS, ruff and the tests on the minimum, stable and beta Home Assistant
+  validate:
+    uses: rascalhia/ha-base/.github/workflows/validate.yml@v1.0.0
+    with:
+      # brands is only required for the default HACS store
+      hacs-ignore: brands
